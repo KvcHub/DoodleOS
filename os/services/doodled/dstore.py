@@ -1,4 +1,5 @@
-"""The Doodle Store: apps made for DoodleOS, in their own window and among the others in the App Store. Ratings, reviews, one-click install.
+"""Apps that developers send in themselves, for the App Store. appstore.py mixes them with the apps from Flathub: one store, the
+same lists, one search. Here: the server's list, ratings, reviews, one-click install, and sending in an app of your own.
 
 The server is not trusted with safety: after the download this computer checks by itself that the file is the one that was
 listed, that its Doodle Signature is right, that it's the app and version it says, and that Doodle Antivirus has nothing
@@ -9,6 +10,7 @@ import os
 import re
 import tempfile
 import threading
+import time
 from pathlib import Path
 
 import cloud
@@ -36,15 +38,29 @@ def newer(a, b):
 
 def _card(a, have):
     v = have.get(a["id"])
-    return {**a, "installed": v, "update": bool(v and newer(a["version"], v)), "job": _jobs.get(a["id"])}
+    return {**a, "made": True, "installed": v, "update": bool(v and newer(a["version"], v)), "job": _jobs.get(a["id"])}
 
-def listing(q):
+_lists, _lists_lock = {}, threading.Lock()
+
+def cards(q="", sort="popular", cat=""):
+    """For the App Store's lists. They never wait long for our server and never break because of it: without it there are just fewer apps."""
     from urllib.parse import urlencode
-    have = _mine()
     if not cloud.server():
-        return {"open": False, "apps": []}
-    r = cloud.call("GET", "/store?" + urlencode({"q": q.get("q", ""), "sort": q.get("sort", "popular")}), sign=False)
-    return {"open": True, "apps": [_card(a, have) for a in r["apps"]]}
+        return []
+    k = (cloud.server(), q, sort, cat)
+    with _lists_lock:
+        hit = _lists.get(k)
+    if not hit or time.time() > hit[0]:
+        try:
+            hit = (time.time() + 120, cloud.call("GET", "/store?" + urlencode({"q": q, "sort": sort, "cat": cat}), sign=False, timeout=4)["apps"])
+        except (cloud.Offline, cloud.Refused, KeyError):
+            hit = (time.time() + 20, [])
+        with _lists_lock:
+            if len(_lists) > 200:
+                _lists.clear()
+            _lists[k] = hit
+    have = _mine()
+    return [_card(a, have) for a in hit[1]]
 
 def app(q):
     a = cloud.call("GET", "/store/" + _id(q.get("id")))
@@ -137,17 +153,33 @@ def publish(b):
         raise ValueError("Give the .doodle file that `doodle-sdk notarize` made.")
     p = pkg.Package(f)
     if not p.notary:
-        raise ValueError("The app has no Doodle Signature yet. Get one first: doodle-sdk notarize " + f.name)
+        raise ValueError("The app has no Doodle Signature yet. Get one first: doodle-sdk notarize MyApp-1.0.doodle")
     i, v = p.id, str(p.manifest["version"])
     p.close()
     r = cloud.call("PUT", f"/store/{i}/{v}", f.read_bytes(), kind="application/octet-stream", timeout=300)
     return {"id": i, "version": v, "state": r["state"]}
 
+def publish_file(name, data, _q=None):
+    """The same from the App Store's "Publish an app" page, where the file comes from a file window."""
+    if not str(name).endswith(".doodle"):
+        raise ValueError("Choose the .doodle file that `doodle-sdk notarize` made.")
+    fd, f = tempfile.mkstemp(suffix=".doodle", prefix="publish-")
+    try:
+        with os.fdopen(fd, "wb") as o:
+            o.write(data)
+        return _plain(publish)({"path": f})
+    finally:
+        Path(f).unlink(missing_ok=True)
+
 def mine(_q=None):
-    return cloud.call("GET", "/store/mine")
+    """What the "Publish an app" page shows: is the service open, who is signed in, and what they've sent."""
+    user = (cloud.me() or {}).get("user")
+    if not cloud.server():
+        return {"open": False, "user": None, "uploads": []}
+    return {"open": True, "user": user, "uploads": cloud.call("GET", "/store/mine")["uploads"] if user else []}
 
 def updates():
-    """Apps of the Doodle Store that have a newer version, for Settings › Software Update."""
+    """Apps sent in by developers that have a newer version, for Settings › Software Update."""
     have = _mine()
     if not have or not cloud.server():
         return []
@@ -165,5 +197,6 @@ def _plain(fn):
             raise ValueError(str(e))
     return run
 
-GET = {"dstore": listing, "dstore/installed": here, "dstore/app": app, "dstore/mine": mine, "dstore/updates": lambda q: {"apps": updates()}}
+GET = {"dstore/app": app, "dstore/mine": mine, "dstore/updates": lambda q: {"apps": updates()}}
 POST = {"dstore/install": install, "dstore/remove": _plain(remove), "dstore/review": review, "dstore/report": report, "dstore/publish": _plain(publish)}
+UPLOAD = {"publish-app": publish_file}

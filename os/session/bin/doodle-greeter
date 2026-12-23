@@ -3,7 +3,8 @@
 and logs people in through greetd's socket ($GREETD_SOCK).
 
 Page → host:  {"type":"login","user":..,"password":..}   {"type":"power","action":"poweroff"|"reboot"|"suspend"}
-Host → page:  window.greeter({"users":[...]})   window.greeter({"error":"..."})   window.greeter({"ok":true})"""
+              {"type":"look","user":..,"face":true|false}   looks for this person's finger or face at the same time
+Host → page:  window.greeter({"hint":"..."})   window.greeter({"users":[...]})   window.greeter({"error":"..."})   window.greeter({"ok":true})"""
 import json
 import os
 import pwd
@@ -23,15 +24,73 @@ from gi.repository import Gdk, GLib, Gtk, WebKit  # noqa: E402
 
 PAGE = os.environ.get("DOODLE_GREETER_PAGE", "/usr/share/doodle/shell/greeter/index.html")
 SESSION = ["doodle-session"]
+MARKS = "/etc/doodleos"                 # guest.account, kiosk.account, kiosk.json: written by doodle-admin
+STAMP = "/tmp/.doodle-kiosk-started"    # /tmp is empty after every start of the computer
 NOLOGIN = ("/usr/sbin/nologin", "/sbin/nologin", "/bin/false", "/usr/bin/false")
+
+def opened(name):
+    """Accounts without a password (Settings › Users): a guest, and the kiosk."""
+    return name in ("guest", "kiosk") and os.path.exists(f"{MARKS}/{name}.account")
+
+def kiosk_first():
+    """A kiosk starts by itself, once per start of the computer. Leaving it (its secret keys) shows the login screen."""
+    if "GREETD_SOCK" not in os.environ or not os.path.exists(f"{MARKS}/kiosk.json") or not opened("kiosk"):
+        return False
+    try:
+        with open(STAMP, "x"):
+            return True
+    except OSError:
+        return False
 
 def people():
     out = []
-    for u in sorted(pwd.getpwall(), key=lambda u: u.pw_uid):
-        if 1000 <= u.pw_uid < 60000 and u.pw_shell not in NOLOGIN:
+    for u in sorted(pwd.getpwall(), key=lambda u: (opened(u.pw_name), u.pw_uid)):
+        if opened(u.pw_name):
+            if u.pw_name == "guest" or os.path.exists(f"{MARKS}/kiosk.json"):
+                out.append({"name": u.pw_name, "full": "Guest" if u.pw_name == "guest" else "Kiosk", "open": True,
+                            "text": "Everything is erased when you log out." if u.pw_name == "guest" else "Shows one app or page, full screen."})
+        elif 1000 <= u.pw_uid < 60000 and u.pw_shell not in NOLOGIN:
             icon = f"/var/lib/AccountsService/icons/{u.pw_name}"
             out.append({"name": u.pw_name, "full": (u.pw_gecos.split(",")[0] or u.pw_name), "avatar": ("file://" + icon) if os.path.exists(icon) else None})
     return out
+
+BIO = "/run/doodle-bio.sock"
+HINTS = {"again": "Once more, a little longer", "short": "Swipe a little slower", "center": "Put the finger in the middle", "lift": "Lift the finger and touch again", "no": "That finger isn’t known",
+         "look": "Look at the camera", "closer": "Come a little closer", "dark": "It’s too dark to see you", "one": "Only one person at a time, please", "turn-left": "Turn your head a little to the left",
+         "turn-right": "Turn your head a little to the right", "hold": "Hold still…", "other": "That doesn’t look like you", "flat": "That looks like a picture", "face-no": "Type your password, or press Esc to try again",
+         "face-busy": "The camera is in use. Type your password"}
+
+class Looker:
+    """Asks doodle-bio to look for one person. Its yes goes to PAM, not to us; we only hear that it's worth logging in now."""
+    def __init__(self, user, face, hint, yes):
+        self.user, self.face, self.hint, self.yes, self.s, self.off = user, face, hint, yes, socket.socket(socket.AF_UNIX), False
+        threading.Thread(target=self.run, daemon=True).start()
+
+    def run(self):
+        try:
+            self.s.connect(BIO)
+            self.s.sendall(json.dumps({"do": "verify", "purpose": "login", "user": self.user, "face": self.face}).encode() + b"\n")
+            for l in self.s.makefile():
+                m = json.loads(l)
+                if self.off:
+                    return
+                if m.get("end") == "yes":
+                    GLib.idle_add(self.yes, self)
+                elif "hint" in m:
+                    GLib.idle_add(self.hint, self, HINTS.get(m["hint"], ""))
+                elif m.get("end") == "password":
+                    GLib.idle_add(self.hint, self, "After a start, type your password once" if m.get("why") == "restart" else "Type your password. Finger and face work again after that")
+                elif m.get("with"):
+                    GLib.idle_add(self.hint, self, "" if "end" not in m and self.face and m["with"] == ["face"] else "Touch the fingerprint sensor, or type your password" if "finger" in m["with"] else "Press Super to be recognised, or type your password")
+        except (OSError, ValueError):
+            pass
+
+    def stop(self):
+        self.off = True
+        try:
+            self.s.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
 
 class Greetd:
     """greetd IPC: 32-bit native-endian length, then JSON."""
@@ -73,7 +132,7 @@ def login(user, password):
     if r.get("type") == "error":
         g.ask({"type": "cancel_session"})
         return "That password isn’t right." if r.get("error_type") == "auth_error" else (r.get("description") or "Couldn’t log in.")
-    r = g.ask({"type": "start_session", "cmd": SESSION, "env": []})
+    r = g.ask({"type": "start_session", "cmd": ["doodle-kiosk"] if user == "kiosk" and opened("kiosk") else SESSION, "env": ["XDG_SESSION_TYPE=wayland"]})   # known from the start: the computer takes this for the person's main login
     if r.get("type") == "error":
         g.ask({"type": "cancel_session"})
         return r.get("description") or "Couldn’t start the desktop."
@@ -82,12 +141,14 @@ def login(user, password):
 class Greeter(Gtk.Application):
     def __init__(self):
         super().__init__(application_id="org.doodleos.Greeter")
+        self.looker = None
 
     def do_activate(self):
-        # The window is the start-up screen's dark ink from its first frame (GTK's default is light grey),
+        # The window is the start-up screen's light paper from its first frame (GTK's default is light grey),
         # so nothing flashes between the start-up animation and the login screen.
         css = Gtk.CssProvider()
-        css.load_from_string("window, webview { background: #1F1C0E; }")
+        css.load_from_string(
+            'window { background: #F2F1E6 url("file:///usr/share/plymouth/themes/doodleos/i-1.png") no-repeat 50% 39%; } webview { background: transparent; }')
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         win = Gtk.ApplicationWindow(application=self)
         ucm = WebKit.UserContentManager()
@@ -100,10 +161,12 @@ class Greeter(Gtk.Application):
         self.view.connect("context-menu", lambda *_: True)
         self.view.connect("decide-policy", self.on_policy)
         self.view.connect("load-changed", self.on_load)
-        self.view.set_background_color(Gdk.RGBA(red=0x1F / 255, green=0x1C / 255, blue=0x0E / 255, alpha=1))
+        self.view.set_background_color(Gdk.RGBA(red=0, green=0, blue=0, alpha=0))     # the logo stays until the page is drawn
         win.set_child(self.view)
         win.fullscreen()
         win.present()
+        if kiosk_first():
+            self.start("kiosk", "")
         self.view.load_uri("file://" + PAGE)
 
     def on_policy(self, _v, decision, kind):
@@ -115,6 +178,23 @@ class Greeter(Gtk.Application):
     def on_load(self, _v, event):
         if event == WebKit.LoadEvent.FINISHED:
             self.send({"users": people(), "hostname": socket.gethostname()})
+            GLib.timeout_add(60, self._mark_ui_ready)
+
+    @staticmethod
+    def _mark_ui_ready():
+        flags = os.O_CREAT | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0)
+        targets = ["/tmp/.doodle-greeter-ready"]
+        xdg = os.environ.get("XDG_RUNTIME_DIR", "")
+        if xdg and os.path.isdir(xdg):
+            targets.insert(0, os.path.join(xdg, "doodle-ui-ready"))
+        for p in targets:
+            try:
+                fd = os.open(p, flags, 0o644)
+                os.write(fd, b"1\n")
+                os.close(fd)
+            except OSError:
+                pass
+        return False
 
     def send(self, obj):
         self.view.evaluate_javascript(f"window.greeter && window.greeter({json.dumps(obj)})", -1, None, None, None, None, None)
@@ -125,18 +205,37 @@ class Greeter(Gtk.Application):
             msg = json.loads(value.to_string())
         except (ValueError, AttributeError):
             return
-        if msg.get("type") == "login":
-            def work():
-                try:
-                    err = login(str(msg.get("user", "")), str(msg.get("password", "")))
-                except OSError as e:
-                    err = f"The login service isn’t responding ({e})."
-                GLib.idle_add(self.send, {"error": err} if err else {"ok": True})
-                if not err and "GREETD_SOCK" in os.environ:
-                    GLib.timeout_add(400, self.quit)
-            threading.Thread(target=work, daemon=True).start()
+        if msg.get("type") == "look" and "GREETD_SOCK" in os.environ:
+            self.unlook()
+            self.looker = Looker(str(msg.get("user", "")), bool(msg.get("face")), lambda l, t: l is self.looker and self.send({"hint": t}), self.found)
+        elif msg.get("type") == "login":
+            self.start(str(msg.get("user", "")), str(msg.get("password", "")))
         elif msg.get("type") == "power" and msg.get("action") in ("poweroff", "reboot", "suspend"):
             subprocess.Popen(["systemctl", msg["action"]])
+
+    def unlook(self):
+        if self.looker:
+            self.looker.stop()
+            self.looker = None
+
+    def found(self, l):
+        if l is self.looker:
+            self.looker = None
+            self.send({"busy": True})
+            self.start(l.user, "")
+        return False
+
+    def start(self, user, password):
+        self.unlook()
+        def work():
+            try:
+                err = login(user, password)
+            except OSError as e:
+                err = f"The login service isn’t responding ({e})."
+            GLib.idle_add(self.send, {"error": err} if err else {"ok": True})
+            if not err and "GREETD_SOCK" in os.environ:
+                GLib.timeout_add(400, self.quit)
+        threading.Thread(target=work, daemon=True).start()
 
 if __name__ == "__main__":
     sys.exit(Greeter().run([]))

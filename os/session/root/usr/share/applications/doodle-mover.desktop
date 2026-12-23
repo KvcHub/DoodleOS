@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Bring Your Things
+Comment=Copy files, pictures and bookmarks from a Windows PC, a Mac or another Linux computer
+Exec=doodle-app mover
+Icon=doodle-mover
+Categories=Utility;System;
+Keywords=switch;move;migrate;transfer;import;windows;mac;old computer;
+StartupWMClass=org.doodleos.Mover
+StartupNotify=true

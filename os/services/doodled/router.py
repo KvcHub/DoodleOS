@@ -8,6 +8,8 @@ import ast
 import operator
 import re
 
+import answers
+
 _OPS = {
     ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
     ast.Div: operator.truediv, ast.Mod: operator.mod, ast.Pow: operator.pow,
@@ -49,19 +51,6 @@ def safe_math(expr):
         if r.is_integer():
             r = int(r)
     return r
-
-_UNITS = {
-    "km": "km", "kilometers": "km", "kilometres": "km", "mi": "miles", "mile": "miles", "miles": "miles",
-    "kg": "kg", "kilograms": "kg", "lb": "lb", "lbs": "lb", "pounds": "lb",
-    "c": "c", "celsius": "c", "f": "f", "fahrenheit": "f",
-    "cm": "cm", "in": "inches", "inch": "inches", "inches": "inches",
-}
-_CONV = {
-    ("km", "miles"): lambda v: v * 0.621371, ("miles", "km"): lambda v: v / 0.621371,
-    ("kg", "lb"): lambda v: v * 2.20462, ("lb", "kg"): lambda v: v / 2.20462,
-    ("c", "f"): lambda v: v * 9 / 5 + 32, ("f", "c"): lambda v: (v - 32) * 5 / 9,
-    ("cm", "inches"): lambda v: v / 2.54, ("inches", "cm"): lambda v: v * 2.54,
-}
 
 def route(text, app_names=()):
     s = text.strip().lower()
@@ -114,20 +103,8 @@ def route(text, app_names=()):
     if m:
         return {"action": "volume", "value": m.group(1), "text": f"Volume {m.group(1)}."}
 
-    m = re.fullmatch(r"(-?[\d.]+)\s*([a-z]+)\s+(?:in|to)\s+([a-z]+)", s)
-    if m:
-        a, b = _UNITS.get(m.group(2)), _UNITS.get(m.group(3))
-        fn = _CONV.get((a, b))
-        if fn:
-            try:
-                v = float(m.group(1))
-            except ValueError:
-                return None
-            return {"action": "answer", "text": f"{m.group(1)} {a} = {round(fn(v), 2)} {b}"}
-
-    expr = re.sub(r"^(what is|what's|calc|calculate)\s+", "", s).rstrip("?")
-    r = safe_math(expr)
-    if r is not None:
-        return {"action": "answer", "text": f"{expr} = {r}"}
+    r = answers.answer(text)                          # sums, units, dates, the time elsewhere
+    if r:
+        return {"action": "answer", **r}
 
     return None

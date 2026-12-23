@@ -1,0 +1,400 @@
+#!/usr/bin/python3 -I
+"""DoodleOS face recognition: looks through the camera for the doodle-bio service, and says what it sees.
+
+It is started for one look and ends after it. It runs as an account of its own that may use the camera and nothing else,
+gets the order as one line of JSON on stdin and answers with lines of JSON. Pictures never leave this program, except the
+small preview while somebody sets up their face. What's kept of a face is lists of numbers (SFace); no picture.
+
+Three small models, all on this computer: YuNet finds faces and the points of eyes, nose and mouth, SFace turns a face into
+128 numbers, and two MiniFASNets tell a face from a photo or a screen. On top, an ordinary camera asks to turn the head:
+a nose moves in front of the eyes then, which it never does in a flat picture. Infrared cameras don't see screens at all."""
+import base64
+import fcntl
+import json
+import os
+import pwd
+import random
+import re
+import struct
+import sys
+import threading
+import time
+from pathlib import Path
+
+import numpy as np
+
+HERE = Path(os.environ.get("DOODLE_FACE_MODELS", "/usr/share/doodle/face"))
+SAME, SAME_IR = .50, .50                                          # how alike two faces have to be (cosine); measured in tests/checks/face.py
+REAL = .60                                                       # how sure that it's no photo, averaged over several pictures
+FACE = .80                                                       # how sure that it's a face at all
+SMALL = 90                                                       # a face has to be at least this many points wide (of 640)
+POINTS = np.array([[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366], [41.5493, 92.3655], [70.7299, 92.2041]], np.float32)
+
+def say(**k):
+    print(json.dumps(k), flush=True)
+
+# ---------------------------------------------------------------- cameras
+def cameras():
+    """[(device, name, infrared)], infrared first. Asks the driver itself (V4L2), because names don't tell."""
+    out = []
+    for d in sorted(Path("/dev").glob("video*"), key=lambda p: (len(p.name), p.name)):
+        try:
+            fd = os.open(d, os.O_RDWR | os.O_NONBLOCK)
+        except OSError:
+            continue
+        try:
+            cap = bytearray(104)
+            fcntl.ioctl(fd, 0x80685600, cap)                     # VIDIOC_QUERYCAP
+            caps, dev = struct.unpack_from("II", cap, 84)
+            if not (dev if caps & 0x80000000 else caps) & 1:     # not something that gives pictures
+                continue
+            name, kinds = bytes(cap[16:48]).split(b"\0")[0].decode(errors="replace"), []
+            for i in range(32):
+                f = bytearray(64)
+                struct.pack_into("II", f, 0, i, 1)
+                try:
+                    fcntl.ioctl(fd, 0xC0405602, f)               # VIDIOC_ENUM_FMT
+                except OSError:
+                    break
+                kinds.append(bytes(f[44:48]).decode(errors="replace"))
+            if kinds:
+                out.append((str(d), name, all(k in ("GREY", "Y8I ", "Y10 ", "Y12 ", "Y16 ", "Y8  ") for k in kinds)))
+        except OSError:
+            pass
+        finally:
+            os.close(fd)
+    return sorted(out, key=lambda c: not c[2])
+
+class Camera:
+    """The newest picture as blue-green-red points, 640 wide."""
+    def __init__(self, device):
+        import gi
+        gi.require_version("Gst", "1.0")
+        gi.require_version("GstApp", "1.0")
+        from gi.repository import Gst, GstApp  # noqa: F401
+        self.Gst = Gst
+        Gst.init(None)
+        self.frame, self.n, self.error, self.new = None, 0, "", threading.Event()
+        src = os.environ.get("DOODLE_FACE_TEST") or (f"v4l2src device={device} do-timestamp=true ! "
+            "capsfilter caps=\"image/jpeg,width=640,height=480;video/x-raw,width=640,height=480;image/jpeg,width=1280,height=720;video/x-raw,width=640,height=360;video/x-raw;image/jpeg\" ! decodebin")
+        self.p = Gst.parse_launch(src + " ! queue max-size-buffers=1 leaky=downstream ! videorate drop-only=true max-rate=15 ! videoconvert ! videoscale ! "
+                                  "video/x-raw,format=BGR,width=640,pixel-aspect-ratio=1/1 ! appsink name=out max-buffers=1 drop=true sync=false emit-signals=true")
+        self.p.get_by_name("out").connect("new-sample", self.got)
+        self.p.set_state(Gst.State.PLAYING)
+        threading.Thread(target=self.watch, daemon=True).start()
+
+    def watch(self):
+        m = self.p.get_bus().timed_pop_filtered(self.Gst.CLOCK_TIME_NONE, self.Gst.MessageType.ERROR | self.Gst.MessageType.EOS)
+        if m:
+            t = m.parse_error()[0].message if m.type == self.Gst.MessageType.ERROR else "end"
+            self.error = "busy" if "busy" in t.lower() else t
+            self.new.set()
+
+    def got(self, sink):
+        s = sink.emit("pull-sample")
+        b, c = s.get_buffer(), s.get_caps().to_string()          # as text: the Python layer for caps changes between versions
+        w, h = (int(re.search(k + r"=\(int\)(\d+)", c)[1]) for k in ("width", "height"))
+        ok, m = b.map(self.Gst.MapFlags.READ)
+        if ok:
+            stride = m.size // h
+            self.frame = np.frombuffer(m.data, np.uint8, stride * h).reshape(h, stride)[:, :w * 3].reshape(h, w, 3).copy()
+            self.n += 1
+            b.unmap(m)
+            self.new.set()
+        return self.Gst.FlowReturn.OK
+
+    def next(self, wait=4):
+        """A picture that wasn't looked at yet; None when the camera gives none."""
+        if not self.new.wait(wait) or self.error:
+            return None
+        self.new.clear()
+        return self.frame
+
+    def stop(self):
+        self.p.set_state(self.Gst.State.NULL)
+
+# ---------------------------------------------------------------- pictures, without any library for them
+def warp(a, M, w, h):
+    """Reads a picture through a 2×3 matrix (from the new picture's points to the old one's), smoothly."""
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    u, v = M[0, 0] * x + M[0, 1] * y + M[0, 2], M[1, 0] * x + M[1, 1] * y + M[1, 2]
+    H, W = a.shape[:2]
+    inside = ((u > -1) & (u < W) & (v > -1) & (v < H))[..., None]
+    u, v = np.clip(u, 0, W - 1.001), np.clip(v, 0, H - 1.001)
+    i, j = u.astype(np.int32), v.astype(np.int32)
+    s, t = (u - i)[..., None], (v - j)[..., None]
+    i1, j1 = np.minimum(i + 1, W - 1), np.minimum(j + 1, H - 1)
+    return ((a[j, i] * (1 - s) + a[j, i1] * s) * (1 - t) + (a[j1, i] * (1 - s) + a[j1, i1] * s) * t) * inside
+
+def resize(a, w, h):
+    return warp(a, np.array([[a.shape[1] / w, 0, a.shape[1] / w / 2 - .5], [0, a.shape[0] / h, a.shape[0] / h / 2 - .5]]), w, h)
+
+def similar(src, dst):
+    """The 2×3 matrix that turns, scales and moves src onto dst as well as possible."""
+    c, d = src.mean(0), dst.mean(0)
+    p, q = src - c, dst - d
+    n = (p ** 2).sum()
+    a, b = (p * q).sum() / n, (p[:, 0] * q[:, 1] - p[:, 1] * q[:, 0]).sum() / n
+    R = np.array([[a, -b], [b, a]])
+    return np.hstack([R, (d - R @ c)[:, None]])
+
+class Face:
+    def __init__(self, box, pts, score):
+        self.box, self.pts, self.score = box, pts, score
+        eyes, mouth = (pts[0] + pts[1]) / 2, (pts[3] + pts[4]) / 2
+        e = pts[1] - pts[0]
+        d = float(np.hypot(*e)) or 1.0
+        n = pts[2] - eyes
+        self.width, self.center = float(box[2]), box[:2] + box[2:] / 2
+        self.turn = float(n @ e) / d / d                         # where the nose is between the eyes: 0 in the middle
+        down = np.array([-e[1], e[0]]) / d
+        self.nod = float(n @ down) / (float((mouth - eyes) @ down) or 1.0)
+
+class Eyes:
+    def __init__(self):
+        import onnxruntime as ort
+        o = ort.SessionOptions()
+        o.intra_op_num_threads = min(4, os.cpu_count() or 1)
+        o.log_severity_level = 3
+        load = lambda n: ort.InferenceSession(str(HERE / n), o, providers=["CPUExecutionProvider"])
+        self.find_, self.know_ = load("find.onnx"), load("know.onnx")
+        self.real_ = [(load("real-a.onnx"), 2.7), (load("real-b.onnx"), 4.0)]
+
+    def find(self, a):
+        """Every face in the picture, the biggest first."""
+        h, w = a.shape[:2]
+        k = 640 / max(h, w)
+        s = a if k == 1 else resize(a, round(w * k), round(h * k))
+        x = np.zeros((640, 640, 3), np.float32)
+        x[:s.shape[0], :s.shape[1]] = s
+        names = [f"{n}_{z}" for n in ("cls", "obj", "bbox", "kps") for z in (8, 16, 32)]
+        out = dict(zip(names, self.find_.run(names, {self.find_.get_inputs()[0].name: x.transpose(2, 0, 1)[None]})))
+        got = []
+        for z in (8, 16, 32):
+            n = 640 // z
+            p = np.sqrt(np.clip(out[f"cls_{z}"][0, :, 0], 0, 1) * np.clip(out[f"obj_{z}"][0, :, 0], 0, 1))
+            for i in np.nonzero(p > FACE)[0]:
+                at, b = np.array([i % n, i // n]), out[f"bbox_{z}"][0, i]
+                c, size = (at + b[:2]) * z, np.exp(b[2:]) * z
+                got.append((float(p[i]), np.concatenate([c - size / 2, size]) / k, (out[f"kps_{z}"][0, i].reshape(5, 2) + at) * z / k))
+        faces = []
+        for p, b, pts in sorted(got, key=lambda g: -g[0]):       # the same face is found several times: the surest one stays
+            if all(over(b, f.box) < .3 for f in faces):
+                faces.append(Face(b, pts, p))
+        return sorted(faces, key=lambda f: -f.width)
+
+    def know(self, a, f):
+        """128 numbers for this face, as one direction."""
+        M = np.vstack([similar(f.pts, POINTS), [0, 0, 1]])
+        x = warp(a, np.linalg.inv(M)[:2], 112, 112)[..., ::-1].astype(np.float32)
+        v = self.know_.run(None, {self.know_.get_inputs()[0].name: x.transpose(2, 0, 1)[None]})[0][0]
+        return v / np.linalg.norm(v)
+
+    def real(self, a, f):
+        """How sure it's a person and not a picture of one, 0 … 1."""
+        H, W = a.shape[:2]
+        c, size, p = f.center, f.box[2:], []
+        for s, k in self.real_:
+            k = min((H - 1) / size[1], (W - 1) / size[0], k)
+            x1, y1 = np.maximum(0, (c - size * k / 2).astype(int))
+            x2, y2 = min(W - 1, int(c[0] + size[0] * k / 2)), min(H - 1, int(c[1] + size[1] * k / 2))
+            x = resize(a[y1:y2 + 1, x1:x2 + 1], 80, 80).astype(np.float32)
+            o = s.run(None, {s.get_inputs()[0].name: x.transpose(2, 0, 1)[None]})[0][0]
+            e = np.exp(o - o.max())
+            p.append(float(e[1] / e.sum()))
+        return sum(p) / len(p)
+
+def over(a, b):
+    w, h = np.minimum(a[:2] + a[2:], b[:2] + b[2:]) - np.maximum(a[:2], b[:2])
+    i = max(0, w) * max(0, h)
+    return i / (a[2] * a[3] + b[2] * b[3] - i)
+
+# ---------------------------------------------------------------- is it this person?
+class Turn:
+    """Follows one head while it turns. It has to be the same head all the time: no jumps, no gaps, and not only the two ends."""
+    def __init__(self, side):
+        self.side, self.last, self.at, self.start, self.between = side, None, 0, None, 0
+
+    def see(self, f, now):
+        if self.last is not None and (now - self.at > .7 or over(f.box, self.last.box) < .35):
+            self.start, self.between = None, 0                   # somebody else, or the picture was swapped: from the beginning
+        self.last, self.at = f, now
+        if self.start is None:
+            if abs(f.turn) < .16:
+                self.start = f.turn
+            return False
+        # seen from the camera the picture isn't mirrored: turning to one's own left moves the nose to the picture's right
+        gone = (f.turn - self.start) * (1 if self.side == "left" else -1)
+        if .08 < gone < .26:
+            self.between += 1
+        return gone >= .26 and self.between >= 1
+
+def light(a, f):
+    x, y, w, h = [int(max(0, v)) for v in f.box]
+    p = a[y:y + h, x:x + w]
+    return float(p.mean()) if p.size else 0.0
+
+def hint(a, faces, cam_ir):
+    """What's in the way, or None."""
+    if not faces:
+        return "dark" if a.mean() < 22 and not cam_ir else "look"
+    if len(faces) > 1 and faces[1].width > faces[0].width * .7:
+        return "one"
+    if faces[0].width < SMALL:
+        return "closer"
+    return "dark" if light(a, faces[0]) < (25 if cam_ir else 38) else None
+
+class Judge:
+    """Collects what the pictures say until it's enough for a yes. Never says yes to one picture alone."""
+    def __init__(self, known, ir, turn, side=None):
+        self.known, self.ir, self.need = np.array(known, np.float32), ir, turn
+        self.turn = Turn(side or random.choice(("left", "right"))) if turn else None
+        self.clear()
+
+    def clear(self):
+        self.yes, self.reals, self.turned, self.no = 0, [], False, 0
+
+    def look(self, eyes, a, f, now):
+        """"yes", "other", "flat", or what to do: "turn-left", "turn-right", "hold"."""
+        like = float((self.known @ eyes.know(a, f)).max())
+        if like < (SAME_IR if self.ir else SAME):
+            if abs(f.turn) < .16:                                # from the side nobody looks like themselves
+                self.no += 1
+                if self.no >= 2:
+                    self.yes, self.reals, self.turned = 0, [], False
+            if self.turn and self.yes >= 2:
+                self.turned = self.turn.see(f, now) or self.turned
+                return "turn-" + self.turn.side if not self.turned else "hold"
+            return "other" if self.no >= 4 else "hold"
+        self.no, self.yes = 0, self.yes + 1
+        if not self.ir and abs(f.turn) < .16:
+            self.reals = (self.reals + [eyes.real(a, f)])[-8:]
+        if self.turn and not self.turned:
+            self.turned = self.turn.see(f, now)
+        if self.yes < 3 or not self.ir and len(self.reals) < 3:
+            return "hold"
+        if not self.ir and sum(self.reals) / len(self.reals) < REAL:
+            return "flat"
+        if self.turn and not self.turned:
+            return "turn-" + self.turn.side
+        return "yes"
+
+def verify(q):
+    ir = {bool(t["ir"]) for t in q["known"]}
+    cams = [c for c in cameras() if c[2] in ir] or ([("test", "test", bool(q.get("ir")))] if os.environ.get("DOODLE_FACE_TEST") else [])
+    if not cams:
+        return say(end="no-camera")
+    eyes, until, strong = Eyes(), time.monotonic() + q.get("seconds", 15), 0
+    for dev, _name, is_ir in cams:
+        cam, last, t0, seen = Camera(dev), "", time.monotonic(), False
+        judge = Judge([t["v"] for t in q["known"] if bool(t["ir"]) == is_ir], is_ir, q.get("turn") and not is_ir)
+        try:
+            while time.monotonic() < until:
+                a = cam.next()
+                if a is None:
+                    last = "busy" if cam.error == "busy" else "no-camera"
+                    break
+                faces = eyes.find(a)
+                h = hint(a, faces, is_ir)
+                if h is None:
+                    seen = True
+                    h = judge.look(eyes, a, faces[0], time.monotonic())
+                    strong += h in ("other", "flat")
+                    if h == "yes":
+                        return say(end="yes", ir=is_ir)
+                elif h == "one":
+                    judge.clear()
+                elif is_ir and not seen and len(cams) > 1 and time.monotonic() - t0 > 3:
+                    break                                        # its infrared lamp doesn't work here: the ordinary camera then
+                if h != last:
+                    last = h
+                    say(hint=h)
+        finally:
+            cam.stop()
+    say(end=last if last in ("busy", "no-camera") else "no", strong=strong >= 4)
+
+def enroll(q):
+    """Straight, then to both sides, then a little up and down. The last two are nice to have and time out by themselves."""
+    cams = cameras() or ([("test", "test", bool(q.get("ir")))] if os.environ.get("DOODLE_FACE_TEST") else [])
+    if not cams:
+        return say(end="no-camera")
+    eyes, got, last = Eyes(), [], ""
+    for at, (dev, _name, is_ir) in enumerate(cams):
+        cam, reals, base, step, since, shown, t0 = Camera(dev), [], None, 0, time.monotonic(), 0, time.monotonic()
+        steps, mine, more = ["straight", "left", "right", "up", "down"], [], at + 1 < len(cams)
+        try:
+            while step < len(steps):
+                a = cam.next()
+                if a is None:
+                    last = "busy" if cam.error == "busy" else "no-camera"
+                    break
+                now = time.monotonic()
+                if now - shown > .12:
+                    shown = now
+                    say(step=step, of=len(steps), todo=steps[step], picture=preview(a))
+                if now - since > (6 if step >= 3 else 60):
+                    if step >= 3:
+                        step, since = step + 1, now
+                        continue
+                    last = "time"
+                    break
+                faces = eyes.find(a)
+                h = hint(a, faces, is_ir)
+                if h:
+                    if is_ir and not mine and more and now - t0 > 4:
+                        last = "dark-ir"
+                        break
+                    say(hint=h)
+                    continue
+                f, todo = faces[0], steps[step]
+                turn, nod = f.turn - (base.turn if base else 0), f.nod - (base.nod if base else 0)
+                if todo == "straight":
+                    if abs(f.turn) > .13:
+                        say(hint="straight")
+                        continue
+                    if not is_ir:
+                        reals.append(eyes.real(a, f))
+                    mine.append(eyes.know(a, f))
+                    if len(mine) < 5:
+                        continue
+                    if not is_ir and sum(reals[-5:]) / 5 < REAL:
+                        say(hint="flat")
+                        mine, reals = [], reals[-4:]
+                        continue
+                    if min(float(mine[-1] @ m) for m in mine) < SAME:
+                        mine = []                                # two people took turns
+                        continue
+                    base, mine = f, mine[::2]
+                elif {"left": turn > .22, "right": turn < -.22, "up": nod < -.07, "down": nod > .07}[todo]:
+                    v = eyes.know(a, f)
+                    if max(float(v @ m) for m in mine) < .35:    # not the one who started
+                        say(hint="other")
+                        continue
+                    mine.append(v)
+                else:
+                    say(hint=todo)
+                    continue
+                step, since = step + 1, now
+                say(step=step, of=len(steps), todo=steps[step] if step < len(steps) else "done")
+        finally:
+            cam.stop()
+        if step >= len(steps):
+            got += [{"ir": is_ir, "v": [round(float(x), 5) for x in v]} for v in mine]
+            return say(end="yes", ir=is_ir, known=got)
+    say(end=last or "no")
+
+def preview(a):
+    """A small mirrored picture (a PPM needs no library; 96×96 points)."""
+    h, w = a.shape[:2]
+    s = min(h, w)
+    p = a[(np.arange(120) * s // 120 + (h - s) // 2)[:, None], (np.arange(120) * s // 120 + (w - s) // 2)[::-1]]
+    return base64.b64encode(p[..., ::-1].tobytes()).decode()
+
+if __name__ == "__main__":
+    q = json.loads(sys.stdin.readline())
+    if q["do"] == "cameras":
+        say(cameras=[{"device": d, "name": n, "ir": i} for d, n, i in cameras()])
+    elif q["do"] == "verify":
+        verify(q)
+    elif q["do"] == "enroll":
+        enroll(q)

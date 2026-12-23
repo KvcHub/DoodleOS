@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import threading
 import time
+import urllib.request
 from pathlib import Path
 
 import store
@@ -39,12 +40,100 @@ def _languages():
     return sorted(langs) or ["en_US.UTF-8"]
 
 def _guess_tz():
-    """Best guess without asking the internet: what the live system thinks, unless that's just UTC."""
+    """What the live system thinks, unless that's just UTC: then where its internet connection is."""
     try:
         tz = os.path.realpath("/etc/localtime").split("zoneinfo/")[1]
-        return tz if tz not in ("UTC", "Etc/UTC") else ""
+        if tz not in ("UTC", "Etc/UTC"):
+            return tz
     except (OSError, IndexError):
-        return ""
+        pass
+    return located()
+
+# ---------------------------------------------------------------- where is this computer? (only on the USB stick)
+LOOKUP = "https://geoip.ubuntu.com/lookup"      # Canonical's, for Ubuntu's installer: it sees the internet address, nothing else
+_where = {"tz": None, "at": 0}
+
+WIFI_LOOKUP = "https://api.beacondb.net/v1/geolocate"   # beaconDB: free and open, from the Wi-Fi networks around (no account)
+
+def _zones():
+    """{zone: (lat, lon)} from tzdata's own list: every time zone and its main city."""
+    out = {}
+    try:
+        for line in open("/usr/share/zoneinfo/zone1970.tab", encoding="utf-8"):
+            p = line.split("\t")
+            m = re.fullmatch(r"([+-]\d{4,6})([+-]\d{5,7})", p[1]) if len(p) > 2 and not line.startswith("#") else None
+            if m:
+                f = lambda v, d: int(v[0] + "1") * (int(v[1:d + 1]) + int(v[d + 1:d + 3]) / 60 + (int(v[d + 3:d + 5]) / 3600 if len(v) > d + 3 else 0))
+                out[p[2].strip()] = (f(m[1], 2), f(m[2], 3))
+    except OSError:
+        pass
+    return out
+
+def _km(a, b):
+    import math
+    la1, lo1, la2, lo2 = map(math.radians, (*a, *b))
+    h = math.sin((la2 - la1) / 2) ** 2 + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2
+    return 12742 * math.asin(min(1, math.sqrt(h)))
+
+def _wifi_place():
+    """(lat, lon) from the Wi-Fi networks this computer can see (their names aren't sent, only their hardware
+    addresses and strength), or None. Only on the USB stick, only until the time zone is known."""
+    try:
+        out = subprocess.run(["nmcli", "-t", "-f", "BSSID,SIGNAL", "dev", "wifi", "list"], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    aps = []
+    for line in out.splitlines():
+        m = re.fullmatch(r"((?:[0-9A-F]{2}\\:){5}[0-9A-F]{2}):(\d+)", line.strip(), re.I)
+        if m:
+            aps.append({"macAddress": m[1].replace("\\", "").lower(), "signalStrength": int(m[2]) // 2 - 100})
+    if len(aps) < 2:
+        return None
+    body = json.dumps({"considerIp": False, "wifiAccessPoints": sorted(aps, key=lambda a: -a["signalStrength"])[:20]}).encode()
+    try:
+        req = urllib.request.Request(WIFI_LOOKUP, body, {"Content-Type": "application/json", "User-Agent": "DoodleOS installer"})
+        with urllib.request.urlopen(req, timeout=6) as r:
+            loc = json.loads(r.read(4000))["location"]
+        return float(loc["lat"]), float(loc["lng"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+def located():
+    """The time zone of where this computer is, or "" (no internet, or no answer). The Wi-Fi networks around say
+    where it is (that works through a VPN too); the internet address is the second opinion, and wins near a border."""
+    if _where["tz"] or time.time() - _where["at"] < 20:
+        return _where["tz"] or ""
+    _where["at"] = time.time()
+    by_ip = ""
+    try:
+        req = urllib.request.Request(LOOKUP, headers={"User-Agent": "DoodleOS installer"})
+        with urllib.request.urlopen(req, timeout=4) as r:
+            m = re.search(r"<TimeZone>([A-Za-z]+(?:/[A-Za-z0-9_+-]+){1,2})</TimeZone>", r.read(4000).decode("utf-8", "replace"))
+        if m and os.path.isfile(f"/usr/share/zoneinfo/{m[1]}"):
+            by_ip = m[1]
+    except (OSError, ValueError):
+        pass
+    here, zones = _wifi_place(), _zones()
+    by_wifi = min(zones, key=lambda z: _km(here, zones[z])) if here and zones else ""
+    # The internet address's time zone, unless the Wi-Fi says this is far from there (a VPN, a phone's hotspot abroad)
+    if by_ip and (not by_wifi or by_ip not in zones or _km(here, zones[by_ip]) < 600):
+        _where["tz"] = by_ip
+    elif by_wifi and os.path.isfile(f"/usr/share/zoneinfo/{by_wifi}"):
+        _where["tz"] = by_wifi
+    return _where["tz"] or ""
+
+def set_clock_from_place(tries=60):
+    """On the USB stick the clock starts as UTC: once there's internet, the right time zone (so dark mode and the clock fit)."""
+    for _ in range(tries):
+        z = located()
+        if z:
+            try:
+                _helper("timezone", z)
+            except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired):
+                pass
+            return z
+        time.sleep(5)
+    return ""
 
 def info():
     if store.DEV:
@@ -66,6 +155,23 @@ def disks():
                 {"path": "/dev/sda", "name": "WD Blue", "size": 1000204886016, "kind": "SATA drive", "removable": False, "table": "gpt",
                  "systems": [], "free": 0, "busy": False, "parts": [{"path": "/dev/sda1", "size": 1000e9, "fs": "ext4", "label": "Backup", "type": "", "mounted": False}]}]
     return _helper("disks")
+
+def unlock():
+    """The live system runs from a partition on the internal disk (so that disk isn't offered): restart into
+    memory mode (doodle-install reboot-toram), after which it is. Restarts the computer."""
+    if store.DEV:
+        return {"ok": True}
+    r = subprocess.run(["sudo", "-n", HELPER, "reboot-toram"], capture_output=True, text=True, timeout=60)
+    for line in r.stdout.splitlines():
+        try:
+            ev = json.loads(line)
+        except ValueError:
+            continue
+        if ev.get("error"):
+            raise RuntimeError(ev["error"])
+    if r.returncode:
+        raise RuntimeError((r.stderr or r.stdout).strip()[-300:] or "couldn't restart into memory mode")
+    return {"ok": True}
 
 def state():
     return dict(_state)

@@ -11,10 +11,11 @@
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/blog/blog.css">
 <link rel="stylesheet" href="/spotlight.css">
+<script src="/js/doodle.js" defer></script>
 </head>
 <body>
 <div class="blog-prog" id="prog" aria-hidden="true"></div>
-<header class="top"><div class="wrap"><a class="brand" href="/"><img src="/img/logo.svg" alt="" width="34" height="34">DoodleOS</a><nav aria-label="Site"><a href="/docs/">Docs</a><a href="/blog/" aria-current="true">Blog</a><a href="/hardware">Hardware</a><a href="%%DEV%%/" class="ext">Developers</a></nav><a class="btn sun small" href="/#download">Download</a></div></header>
+<header class="top"><div class="wrap"><a class="brand" href="/"><img src="/img/logo.svg" alt="" width="34" height="34">DoodleOS</a><nav aria-label="Site"><a href="/docs/">Docs</a><a href="/blog/" aria-current="true">Blog</a><a href="/hardware">Hardware</a><a href="%%CLOUD%%/">Account</a><a href="%%DEV%%/" class="ext">Developers</a></nav><a class="btn sun small" href="/#download">Download</a></div></header>
 <main id="main" class="art-wrap">
   <a class="art-back" href="/blog/">← Back to Blog</a>
   <header class="art-head">
@@ -49,16 +50,19 @@
     <h2>How Windows <code>.exe</code> files actually work here</h2>
     <p>A lot of Linux distributions leave you to figure out Wine on your own—hunting down prefixes, wrestling with terminal commands, and wondering why a small utility suddenly has read access to your entire home directory. DoodleOS tries to make this feel boring in the best way possible.</p>
 
-    <p>You don’t carry Wine around on your disk if you never use it. The very first time you double-click a Windows <code>.exe</code> or <code>.msi</code>, DoodleOS notices what it is and offers to download the Windows translator from Debian’s servers. Once Wine is ready, DoodleOS doesn’t just blindly launch the program—it asks you what that specific program is allowed to touch:</p>
+    <p>You don’t carry Wine around on your disk if you never use it. The very first time you double-click a Windows <code>.exe</code> or <code>.msi</code>, DoodleOS notices what it is and offers to download the Windows translator from Debian’s servers. Once Wine is ready, the program opens in a sandbox with a private folder of its own.</p>
+
+    <p>It isn’t given anything else, and you don’t fill in a form first. When the program needs something, DoodleOS asks right then, one thing at a time:</p>
 
     <ul>
-      <li><strong>Your Documents folder (On by default):</strong> Leave this on if the program needs to open or save your files. Turn it off for a standalone tool that has no business peeking at your documents.</li>
-      <li><strong>The internet (Off by default):</strong> Turn this on only if the program actually needs to sign in, sync, or download updates. Plenty of older Windows utilities work happily offline, and keeping the switch off guarantees they stay quiet.</li>
-      <li><strong>Microphone and camera (Off by default):</strong> Only enable this for voice chat, recording, or video tools.</li>
-      <li><strong>The older display system, X11 (Off by default):</strong> DoodleOS is a Wayland desktop. Most Windows apps translate fine without legacy X11 access, so this stays off unless a program launches and shows no window at all.</li>
+      <li><strong>The internet:</strong> The first time it tries to go online, it waits for your answer. Plenty of older Windows utilities never ask.</li>
+      <li><strong>Your Documents folder:</strong> Asked when the program tries to open it. Until you allow it, the program sees an empty folder.</li>
+      <li><strong>The camera and the microphone:</strong> Asked when the program tries to use them. Playing sound needs no question.</li>
     </ul>
 
-    <p>Changed your mind later? You’re never locked into your first answer. Open <strong>Settings › Privacy &amp; Security › Programs you allowed</strong> to inspect or change what a Windows program can use, or hit <strong>Reset</strong> so DoodleOS asks you fresh the next time you open it. If you want to download Wine in advance, remove it to save space, or tell DoodleOS to ask every single time you launch a foreign program, you’ll find those switches in <strong>Settings › Windows &amp; Mac Apps</strong>.</p>
+    <p>Choose <strong>Allow</strong> and the program carries on from where it stopped. Choose <strong>Don’t allow</strong> and it runs without.</p>
+
+    <p>Changed your mind later? You’re never locked into your first answer. Open <strong>Settings › App Permissions</strong> to see or change what a Windows program can use, or press <strong>Ask again next time</strong> there. If you want to download Wine in advance, remove it to save space, or have programs ask again every time they open, you’ll find those switches in <strong>Settings › Windows &amp; Mac Apps</strong>.</p>
 
     <div class="callout">
       <strong>An honest note on Windows compatibility</strong>

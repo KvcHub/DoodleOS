@@ -1,0 +1,27 @@
+# The start-up sound, together with the logo. Nobody is logged in yet, so it gets a small sound system of its own for these seconds.
+[Unit]
+Description=Start-up sound
+After=systemd-tmpfiles-setup.service systemd-udev-trigger.service
+ConditionPathExists=/usr/share/doodle/sounds/startup.wav
+ConditionPathExists=!/run/doodle-startup-played
+
+[Service]
+Type=exec
+User=_greetd
+SupplementaryGroups=audio
+RuntimeDirectory=doodle-startup-sound
+RuntimeDirectoryMode=0700
+ExecStartPre=+/usr/bin/touch /run/doodle-startup-played
+ExecStart=/usr/bin/dbus-run-session -- /usr/lib/doodle/startup-sound
+TimeoutStopSec=2
+RuntimeMaxSec=20
+SuccessExitStatus=0 1 143
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+NoNewPrivileges=yes
+StandardError=null
+
+[Install]
+WantedBy=multi-user.target

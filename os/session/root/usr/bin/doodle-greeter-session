@@ -1,10 +1,15 @@
 #!/bin/sh
-# The login screen runs in cage (a one-window compositor) as the _greetd user.
+# The login screen, as the _greetd user. It runs in DoodleOS's window manager, which starts with the logo on a light
+# screen, like the animation before it; or in cage (a one-window compositor) if ours can't start.
 if [ -r /etc/default/keyboard ]; then . /etc/default/keyboard; export XKB_DEFAULT_LAYOUT="$XKBLAYOUT" XKB_DEFAULT_VARIANT="$XKBVARIANT"; fi
 export XCURSOR_THEME=Adwaita XCURSOR_SIZE=24 GDK_BACKEND=wayland
-# In virtual machines (QEMU, UTM) the virtio graphics card only shows the parts of a frame that changed,
-# which leaves old pieces on screen; there the whole frame is drawn every time.
-for d in /sys/class/drm/card*/device/driver; do
-  [ "$(basename "$(readlink -f "$d")")" = virtio_gpu ] && { export WLR_SCENE_DEBUG_DAMAGE=rerender; break; }
-done
+[ -r /usr/lib/doodle/screen.sh ] && . /usr/lib/doodle/screen.sh
+export DOODLE_BACKGROUND='#F2F1E6' DOODLE_PICTURE=/usr/share/plymouth/themes/doodleos/i-1.png
+ours=/usr/lib/doodle/labwc
+if "$ours" --version >/dev/null 2>&1; then
+	began=$(date +%s)
+	"$ours" -C /usr/share/doodle/greeter-wm -S /usr/bin/doodle-greeter
+	rc=$?
+	[ "$rc" -ge 128 ] && [ "$rc" != 143 ] && [ $(($(date +%s) - began)) -lt 20 ] || exit "$rc"
+fi
 exec cage -s -d -- /usr/bin/doodle-greeter

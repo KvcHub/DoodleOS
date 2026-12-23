@@ -60,7 +60,7 @@
   $$('.copy').forEach(b => {
     const label = b.getAttribute('aria-label');
     const origSvg = b.innerHTML;
-    const checkSvg = '<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
+    const checkSvg = '<svg class="hd" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.2 12.7q2.64 2.44 5.2 5.3Q14.4 11.27 20.1 6"/></svg>';
     b.addEventListener('click', async () => {
       const src = $('#' + b.dataset.copy);
       if (!src) return;

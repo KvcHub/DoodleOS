@@ -1,0 +1,13 @@
+[Unit]
+Description=Going back in time: the settings, before anybody logs in
+ConditionPathExists=/.snapshots/home/plan.json
+After=local-fs.target
+RequiresMountsFor=/.snapshots /home
+Before=greetd.service getty.target systemd-user-sessions.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/doodle/doodle-keeper boot
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,8 @@
+# The login screen (greetd). Like /etc/pam.d/greetd, plus: doodle-bio may have recognised the person a moment ago.
+# The password works at the same time and always.
+auth       requisite   pam_nologin.so
+auth       sufficient  pam_exec.so quiet seteuid /usr/lib/doodle/bio-check claim
+@include login
+-auth      optional    pam_gnome_keyring.so
+-session   optional    pam_gnome_keyring.so auto_start
+session    optional    pam_exec.so quiet seteuid /usr/lib/doodle/bio-check opened

@@ -1,0 +1,103 @@
+/* DoodleOS 2.0: the first-visit intro (js/intro.js moves everything; this is only the look) */
+html.intro-on, html.intro-on body { overflow: hidden }
+.intro { position: fixed; inset: 0; z-index: 2147483000; background: #14130b; color: #fff8e0; overflow: hidden; font-family: "Inter", system-ui, sans-serif; cursor: pointer; -webkit-font-smoothing: antialiased; contain: strict }
+.intro * { box-sizing: border-box; margin: 0 }
+.intro img { display: block }
+.i-glow { position: absolute; left: 50%; top: 50%; width: 120vmax; height: 120vmax; margin: -60vmax 0 0 -60vmax; border-radius: 50%; opacity: 0; pointer-events: none;
+  background: radial-gradient(closest-side, rgba(245, 230, 54, .34), rgba(245, 230, 54, .09) 45%, transparent 70%); will-change: transform, opacity }
+.i-glow.g2 { width: 80vmax; height: 80vmax; margin: -40vmax 0 0 -40vmax; background: radial-gradient(closest-side, rgba(255, 170, 60, .22), transparent 70%) }
+.i-grain { position: absolute; inset: 0; opacity: .07; pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E") }
+.i-line { position: absolute; left: 50%; top: 50%; width: min(70vw, 900px); height: 2px; border-radius: 2px; opacity: 0;
+  background: linear-gradient(90deg, transparent, #f5e636 20%, #fff8a8 50%, #f5e636 80%, transparent); box-shadow: 0 0 24px 4px rgba(245, 230, 54, .55) }
+
+.i-head { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; will-change: transform, opacity }
+.i-logo { width: clamp(96px, 13vmin, 150px); height: auto; opacity: 0; filter: drop-shadow(0 0 40px rgba(245, 230, 54, .55)) drop-shadow(0 20px 40px rgba(0, 0, 0, .5)) }
+.i-kick { margin-top: 3vmin; font: 700 clamp(12px, 1.6vmin, 17px) "Inter", sans-serif; text-transform: uppercase; letter-spacing: .3em; color: #cfc79a; opacity: 0 }
+.i-title { margin-top: 1.4vmin; font: 800 clamp(30px, 10.5vw, 168px)/1 "Outfit", sans-serif; letter-spacing: -.04em; white-space: nowrap; color: #fffbea }
+.i-title .ch { display: inline-block; opacity: 0; will-change: transform, opacity, filter }
+.i-title .sp { display: inline-block; width: .28em }
+.i-title .v { color: #1d1b12; padding: 0 .12em; border-radius: .14em;
+  background: linear-gradient(#f5e636, #f5e636) no-repeat left center / 0% 100%; box-shadow: 0 0 60px rgba(245, 230, 54, .35) }
+
+.i-stage { position: absolute; inset: 0; perspective: 1400px; perspective-origin: 50% 45% }
+.i-card { position: absolute; left: 50%; top: 50%; width: min(47vw, 880px); aspect-ratio: 16 / 10; border-radius: clamp(10px, 1.4vw, 20px); overflow: hidden; opacity: 0;
+  box-shadow: 0 0 0 1px rgba(255, 248, 168, .18), 0 40px 90px -20px rgba(0, 0, 0, .8), 0 0 80px -10px rgba(245, 230, 54, .25); will-change: transform, opacity; backface-visibility: hidden }
+.i-card img { width: 100%; height: 100%; object-fit: cover }
+.i-word { position: absolute; max-width: 34vw; opacity: 0; will-change: transform, opacity; pointer-events: none }
+.i-word b { display: block; font: 800 clamp(34px, 4.6vw, 84px)/1.02 "Outfit", sans-serif; letter-spacing: -.03em; color: #fffbea; text-shadow: 0 6px 30px rgba(0, 0, 0, .6) }
+.i-word span { display: block; margin-top: 1.4vmin; font: 500 clamp(14px, 1.45vw, 22px)/1.4 "Inter", sans-serif; color: #d9d2aa }
+
+.i-wallbox { position: absolute; left: 50%; top: 50%; width: 150vmax; height: 150vmax; opacity: 0; perspective: 1600px; pointer-events: none }
+.i-wall { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(5, 1fr); align-content: center; gap: 2vmax; padding: 20vmax;
+  transform: rotateX(54deg) rotateZ(-24deg); transform-style: preserve-3d }
+.i-tile { aspect-ratio: 16 / 10; border-radius: 1vmax; overflow: hidden; opacity: 0; box-shadow: 0 30px 60px -20px rgba(0, 0, 0, .9), 0 0 0 1px rgba(255, 248, 168, .15) }
+.i-tile img { width: 100%; height: 100%; object-fit: cover; filter: brightness(.72) saturate(.9) }
+
+.i-here { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; pointer-events: none;
+  background: radial-gradient(closest-side at 50% 50%, rgba(20, 19, 11, .82), rgba(20, 19, 11, .35) 70%, transparent) }
+.i-here img { width: clamp(70px, 9vmin, 110px); height: auto; filter: drop-shadow(0 0 30px rgba(245, 230, 54, .6)) }
+.i-here b { margin-top: 2.4vmin; font: 800 clamp(56px, 10vw, 150px)/1 "Outfit", sans-serif; letter-spacing: -.04em; color: #fffbea; text-shadow: 0 10px 50px rgba(0, 0, 0, .7) }
+.i-here span { margin-top: 2vmin; font: 600 clamp(15px, 1.8vw, 24px) "Inter", sans-serif; color: #f5e636 }
+.i-here i { margin-top: 3vmin; font: 600 clamp(13px, 1.3vw, 18px) "Inter", sans-serif; font-style: normal; color: #1d1b12; background: #f5e636; padding: .6em 1.2em; border-radius: 99px }
+.i-here, .i-here > * { opacity: 0 }
+
+.i-skip { position: absolute; right: clamp(14px, 3vw, 36px); bottom: clamp(18px, 3.4vw, 40px); z-index: 3; display: flex; align-items: center; gap: 10px;
+  background: rgba(255, 248, 224, .1); color: #fff8e0; border: 1px solid rgba(255, 248, 224, .25); border-radius: 99px; padding: 10px 16px;
+  font: 600 14px "Inter", sans-serif; cursor: pointer; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px) }
+.i-skip:hover { background: rgba(255, 248, 224, .2) }
+.i-skip:focus-visible { outline: 3px solid #f5e636; outline-offset: 3px }
+.i-skip kbd { font: 600 11px "Inter", sans-serif; color: #fff8e0; background: transparent; box-shadow: none; border: 1px solid rgba(255, 248, 224, .35); border-radius: 5px; padding: 1px 6px; opacity: .8 }
+.i-prog { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255, 248, 224, .08) }
+.i-prog i { display: block; height: 100%; width: 0; background: #f5e636 }
+/* SwitchToDoodleOS: the old computer, the new one, and everything flying across */
+.i-sw { position: absolute; inset: 0; visibility: hidden; opacity: 0; perspective: 1200px; pointer-events: none }
+.i-sw-top { position: absolute; left: 50%; top: 9vh; width: min(86vw, 980px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; text-align: center }
+.i-sw-top > * { opacity: 0 }
+.i-sw-icon { width: clamp(56px, 7vmin, 84px); height: auto; border-radius: 22%; filter: drop-shadow(0 0 28px rgba(245, 230, 54, .45)) drop-shadow(0 14px 30px rgba(0, 0, 0, .5)) }
+.i-sw-kick { margin-top: 1.8vmin; font: 700 clamp(12px, 1.5vmin, 16px) "Inter", sans-serif; text-transform: uppercase; letter-spacing: .28em; color: #f5e636 }
+.i-sw-top h2 { margin-top: 1.2vmin; font: 800 clamp(30px, 4.6vw, 76px)/1.04 "Outfit", sans-serif; letter-spacing: -.03em; color: #fffbea; text-shadow: 0 6px 30px rgba(0, 0, 0, .6) }
+.i-sw-top p { margin-top: 1.4vmin; font: 500 clamp(15px, 1.6vw, 24px)/1.4 "Inter", sans-serif; color: #d9d2aa }
+.i-pc { position: absolute; left: 0; top: 0; width: min(25vw, 460px); opacity: 0; display: flex; flex-direction: column; align-items: center }
+.i-pc.new { width: min(29vw, 540px) }
+.i-pc .scr { width: 100%; aspect-ratio: 16 / 10; border-radius: clamp(6px, .8vw, 14px); border: clamp(4px, .55vw, 10px) solid #2a281c; overflow: hidden; background: #3a3f4a;
+  box-shadow: 0 0 0 1px rgba(255, 248, 168, .16), 0 30px 70px -20px rgba(0, 0, 0, .85) }
+.i-pc.old .scr { display: grid; grid-template-columns: repeat(4, 1fr); align-content: center; gap: 12% 9%; padding: 9% 11%;
+  background: linear-gradient(160deg, #4b5566, #2c3340); filter: saturate(.6) }
+.i-pc.old .scr i { aspect-ratio: 1; border-radius: 18%; background: #cdd5e0; opacity: .75 }
+.i-pc.old .scr i:nth-child(3n+1) { background: #ffcf6e } .i-pc.old .scr i:nth-child(4n+2) { background: #8cc8ff }
+.i-pc.new .scr { box-shadow: 0 0 0 1px rgba(255, 248, 168, .3), 0 30px 70px -20px rgba(0, 0, 0, .85), 0 0 70px -6px rgba(245, 230, 54, .45) }
+.i-pc .scr img { width: 100%; height: 100%; object-fit: cover }
+.i-pc .base { width: 116%; height: clamp(6px, .7vw, 12px); margin-top: -1px; border-radius: 0 0 40% 40% / 0 0 100% 100%; background: linear-gradient(#5a5640, #2a281c) }
+.i-pc span { margin-top: 1.6vmin; font: 600 clamp(13px, 1.3vw, 19px) "Inter", sans-serif; color: #cfc79a }
+.i-pc.new span { color: #f5e636 }
+.i-chip { position: absolute; left: 0; top: 0; opacity: 0; display: flex; align-items: center; gap: .5em; white-space: nowrap; padding: .45em .9em .45em .6em; border-radius: 99px;
+  background: #fffbea; color: #1d1b12; font: 700 clamp(12px, 1.15vw, 18px) "Inter", sans-serif; box-shadow: 0 10px 26px -8px rgba(0, 0, 0, .7) }
+.i-chip i { width: 1.1em; height: .85em; border-radius: .2em }
+.i-sw-pill { position: absolute; left: 50%; top: 82vh; opacity: 0; white-space: nowrap; padding: .7em 1.4em; border-radius: 99px; background: #f5e636; color: #1d1b12;
+  font: 700 clamp(14px, 1.5vw, 22px) "Inter", sans-serif; box-shadow: 0 0 50px rgba(245, 230, 54, .35) }
+.intro.tall .i-sw-top { top: 12vh }
+.intro.tall .i-pc, .intro.tall .i-pc.new { width: 40vw }
+.intro.tall .i-sw-pill { top: 70vh }
+
+/* Free. Private. Yours. */
+.i-slam { position: absolute; inset: 0; visibility: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; pointer-events: none }
+.i-slam-w { display: flex; gap: .32em; font: 800 clamp(44px, 8.4vw, 150px)/1 "Outfit", sans-serif; letter-spacing: -.04em; color: #fffbea }
+.i-slam-w b { display: block; opacity: 0; text-shadow: 0 10px 50px rgba(0, 0, 0, .7) }
+.i-slam-w b:last-child { color: #f5e636; text-shadow: 0 0 60px rgba(245, 230, 54, .45) }
+.i-slam span { margin-top: 3vmin; opacity: 0; font: 600 clamp(15px, 1.8vw, 26px) "Inter", sans-serif; color: #d9d2aa }
+.intro.tall .i-slam-w { flex-direction: column; gap: .08em; font-size: clamp(56px, 17vw, 120px) }
+.i-flash { position: absolute; inset: 0; opacity: 0; pointer-events: none; background: radial-gradient(circle at 50% 50%, #fff8a8, rgba(245, 230, 54, .35) 45%, transparent 75%); mix-blend-mode: screen }
+
+/* sound */
+.i-sound { position: absolute; left: clamp(14px, 3vw, 36px); bottom: clamp(18px, 3.4vw, 40px); z-index: 3; display: flex; align-items: center; gap: 9px;
+  background: #f5e636; color: #1d1b12; border: 0; border-radius: 99px; padding: 10px 16px 10px 13px; font: 700 14px "Inter", sans-serif; cursor: pointer;
+  box-shadow: 0 0 0 0 rgba(245, 230, 54, .55); animation: i-call 1.6s ease-out infinite }
+.i-sound:focus-visible { outline: 3px solid #fff8e0; outline-offset: 3px }
+.i-sound svg .w1, .i-sound svg .w2 { opacity: .35 }
+.intro.loud .i-sound { background: rgba(255, 248, 224, .1); color: #fff8e0; border: 1px solid rgba(255, 248, 224, .25); animation: none; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px) }
+.intro.loud .i-sound svg .w1, .intro.loud .i-sound svg .w2 { opacity: 1 }
+.i-sound.wait span { opacity: .6 }
+@keyframes i-call { 70% { box-shadow: 0 0 0 14px rgba(245, 230, 54, 0) } 100% { box-shadow: 0 0 0 0 rgba(245, 230, 54, 0) } }
+@media (prefers-reduced-motion: reduce) { .i-sound { animation: none } }
+@media (max-width: 700px) { .i-word { max-width: 86vw } .i-card { width: 88vw } .i-skip kbd { display: none } }

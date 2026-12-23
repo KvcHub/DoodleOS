@@ -1,0 +1,31 @@
+#!/bin/sh
+# Plays the start-up sound once, as loud as this computer was when it was last used; not at all if it was muted or the sound is
+# switched off (Settings › Sound). Run by doodle-startup-sound.service.
+on=1 volume=40 muted=0
+if [ -r /var/lib/doodle/sound/state ]; then
+	read -r a b c _ < /var/lib/doodle/sound/state
+	case "$a" in 0) on=0 ;; esac
+	case "$b" in [0-9]|[0-9][0-9]|1[0-4][0-9]|150) volume=$b ;; esac
+	case "$c" in 1) muted=1 ;; esac
+fi
+[ "$on" = 1 ] && [ "$muted" = 0 ] && [ "$volume" -gt 0 ] || exit 0
+[ "$volume" -gt 70 ] && volume=70                       # nobody should jump
+late() { [ "$(cut -d. -f1 /proc/uptime)" -gt "${1:-45}" ]; }
+export XDG_RUNTIME_DIR=/run/doodle-startup-sound XDG_STATE_HOME=/run/doodle-startup-sound/state XDG_CONFIG_HOME=/run/doodle-startup-sound/config HOME=/run/doodle-startup-sound
+n=0
+until grep -q '^ *[0-9]' /proc/asound/cards 2>/dev/null; do      # the sound card's driver may still be loading
+	n=$((n + 1)); [ $n -gt 60 ] && exit 0
+	sleep 0.1
+done
+pipewire & p=$!
+wireplumber & w=$!
+trap 'kill $w $p 2>/dev/null; wait' EXIT
+n=0
+until wpctl inspect @DEFAULT_AUDIO_SINK@ 2>/dev/null | grep -q 'node.name = "alsa'; do
+	n=$((n + 1)); [ $n -gt 60 ] && exit 0
+	sleep 0.1
+done
+late && exit 0                                          # a sound long after the logo would only startle
+wpctl set-mute @DEFAULT_AUDIO_SINK@ 0
+wpctl set-volume @DEFAULT_AUDIO_SINK@ "$volume%"
+pw-play /usr/share/doodle/sounds/startup.wav

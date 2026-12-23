@@ -35,8 +35,12 @@
     checks.forEach(c => {
       if (!c.checked) return;
       const k = c.value;
-      if (k === 'network') hasNet = true;
-      chosen[k] = PERMS[k].purpose;
+      if (k === 'network') {
+        hasNet = true;
+        chosen.network = { hosts: ['api.example.com'], purpose: PERMS.network.purpose };
+      } else {
+        chosen[k] = PERMS[k].purpose;
+      }
       listItems.push(PERMS[k]);
     });
 
@@ -44,10 +48,12 @@
       id: appId,
       name: appName,
       version: '1.0.0',
+      developer: 'Example Studio',
+      icon: 'icon.svg',
       entry: 'index.html',
-      permissions: chosen
+      permissions: chosen,
+      privacy: { collects: [], tracking: false }
     };
-    if (hasNet) manifest.hosts = ['api.example.com'];
 
     codeEl.textContent = JSON.stringify(manifest, null, 2);
     prevTitle.textContent = appName;

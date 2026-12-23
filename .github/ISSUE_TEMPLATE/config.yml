@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Help and known issues
+    url: https://doodleos.kvchub.com/help
+    about: The most common problems and what to do about them.
+  - name: Doodle Phone Connect help
+    url: https://doodleos.kvchub.com/phone-connect-support
+    about: Connecting your iPhone.

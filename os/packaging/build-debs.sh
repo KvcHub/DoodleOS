@@ -16,9 +16,13 @@ mkdir -p "$OUT"
 D=$W/desktop
 mkdir -p "$D/DEBIAN" "$D/usr/lib/doodle/doodled" "$D/usr/lib/doodle/protocols" "$D/usr/share/doodle" "$D/usr/bin" "$D/usr/share/icons/hicolor/scalable/apps"
 cp -r "$OS/session/root/." "$D/"
-install -m644 "$OS"/services/doodled/*.py "$D/usr/lib/doodle/doodled/"
+mkdir -p "$D/usr/share/doodle/start" && install -m644 "$OS"/website/public/start/* "$D/usr/share/doodle/start/"   # Doodle Home, the browser's home page
+install -m644 "$OS"/services/doodled/*.py "$OS/services/doodled/words.txt" "$D/usr/lib/doodle/doodled/"
 install -m755 "$OS/services/doodled/doodled.py" "$D/usr/lib/doodle/doodled/doodled.py"
-for b in doodle-shell doodle-app doodlectl doodle-windows doodle-greeter doodle-preview; do install -m755 "$OS/session/bin/$b" "$D/usr/bin/$b"; done
+for b in doodle-shell doodle-app doodlectl doodle-windows doodle-reach doodle-greeter doodle-preview; do install -m755 "$OS/session/bin/$b" "$D/usr/bin/$b"; done
+install -m755 "$OS/services/family/doodle-family" "$D/usr/lib/doodle/doodle-family"
+install -m755 "$OS/services/keeper/doodle-keeper" "$D/usr/lib/doodle/doodle-keeper"
+install -m755 "$OS"/services/bio/{doodle-bio,doodle-face,bio-check} "$D/usr/lib/doodle/"
 # doodlerunner, doodle-admin, doodle-open and Doodle Antivirus are native programs: doodleos-core (build-core.sh)
 # The SDK: apps made for DoodleOS (.doodle), their runtime, the developer tool and its templates
 install -Dm644 "$OS/sdk/lib/doodlepkg.py" "$D/usr/lib/doodle/sdk/doodlepkg.py"
@@ -53,6 +57,13 @@ cat > "$D/etc/doodleos/notary.conf" <<NOTARY
 # Where \`doodle-sdk notarize\` sends apps for a Doodle Signature (https://…). Empty: no notary yet.
 url=$NOTARY_URL
 NOTARY
+CLOUD_URL=$(. "$OS/packaging/release.conf"; printf '%s' "${CLOUD_URL:-}")
+case $CLOUD_URL in ""|https://?*) ;; *) echo "release.conf: CLOUD_URL has to start with https://" >&2; exit 1 ;; esac
+cat > "$D/etc/doodleos/cloud.conf" <<CLOUD
+# The DoodleOS cloud: App Store reviews, themes, parental controls from another computer, remote help. Empty: not open yet.
+# Run your own (services/cloud in the source code): doodlectl cloud https://…
+url=$CLOUD_URL
+CLOUD
 install -Dm644 /dev/stdin "$D/usr/share/mime/packages/doodleos-app.xml" <<'MIME'
 <?xml version="1.0" encoding="UTF-8"?>
 <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
@@ -74,8 +85,12 @@ Icon=package-x-generic
 NoDisplay=true
 MimeType=application/x-doodle-app;
 DESKTOP
-chmod 755 "$D"/usr/bin/* "$D/etc/xdg/labwc/autostart" "$D/etc/xdg/labwc/shutdown" "$D/usr/lib/doodle/auto-update-snapshot"
+chmod 755 "$D"/usr/bin/* "$D/etc/xdg/labwc/autostart" "$D/etc/xdg/labwc/shutdown" "$D/usr/lib/doodle/auto-update-snapshot" "$D"/usr/lib/doodle/{ask,asker,camera,fresh-home,grub-esc-menu,kiosk-app,offline,startup-sound}
 # The web UI (the installer belongs to the live package; dev.html is only for previews)
+# SwitchToDoodleOS for the computer used before (packaging/build-switch.sh and switch/mac/build.sh make it). "Bring Your Things" hands it out.
+for f in SwitchToDoodleOS.exe SwitchToDoodleOS-mac.zip SwitchToDoodleOS-linux.tar.gz; do
+  if [ -e "$OS/switch/dist/$f" ]; then install -Dm644 "$OS/switch/dist/$f" "$D/usr/share/doodleos/switch/$f"; else echo "note: no switch/dist/$f, so people can't get that app from this computer"; fi
+done
 rsync -a --exclude dev.html --exclude dev.js --exclude apps/installer "$OS/shell/" "$D/usr/share/doodle/shell/"
 # Python bindings for the window-list protocol (generated here, so the system doesn't need wayland-dev)
 cp "$OS/session/protocols/"*.xml "$D/usr/lib/doodle/protocols/"
@@ -138,16 +153,20 @@ Architecture: all
 Maintainer: DoodleOS <packages@doodleos.invalid>
 Section: x11
 Priority: optional
-Depends: doodleos-core (>= 1.04), cups, cups-client, cups-filters, avahi-daemon, ipp-usb, system-config-printer, nftables, unattended-upgrades, apparmor, systemd-timesyncd, python3, python3-cryptography, gir1.2-soup-3.0, python3-gi, python3-gi-cairo, python3-cairo, python3-pywayland, python3-cffi-backend, gir1.2-gtk-4.0, gir1.2-webkit-6.0, gir1.2-adw-1,
- gir1.2-gtk4layershell-1.0, libgtk4-layer-shell0, labwc, xwayland, greetd, cage, mako-notifier, gtklock, swayidle, wlopm, wlsunset,
- wl-clipboard, libxkbcommon0, grim, slurp, libnotify-bin, wlr-randr, brightnessctl, playerctl, mate-polkit, pkexec, polkitd, xdg-desktop-portal-wlr,
+Depends: doodleos-core (>= 2.0~), fwupd, wayvnc, novnc, ffmpeg, cups, cups-client, cups-filters, avahi-daemon, ipp-usb, system-config-printer, nftables, unattended-upgrades, apparmor, systemd-timesyncd, python3, python3-cryptography, python3-aiortc, gir1.2-soup-3.0, python3-gi, python3-gi-cairo, python3-cairo, python3-pywayland, python3-cffi-backend, gir1.2-gtk-4.0, gir1.2-webkit-6.0, gir1.2-adw-1,
+ gir1.2-gtk4layershell-1.0, libgtk4-layer-shell0, labwc, doodleos-labwc, xwayland, greetd, cage, mako-notifier, gtklock, swayidle, wlopm, wlsunset,
+ wl-clipboard, libxkbcommon0, grim, slurp, libnotify-bin, wlr-randr, brightnessctl, playerctl, fprintd, gir1.2-polkit-1.0, libpam-modules, pkexec, polkitd, xdg-desktop-portal-wlr,
  xdg-desktop-portal-gtk, network-manager, wpasupplicant, wireless-regdb, bluez, pipewire, pipewire-pulse, wireplumber, libspa-0.2-bluetooth, power-profiles-daemon,
  packagekit, packagekit-tools, flatpak, bubblewrap, btrfs-progs, fonts-inter, adwaita-icon-theme, dbus-user-session, libglib2.0-bin,
+ heif-gdk-pixbuf, webp-pixbuf-loader, libavif-gdk-pixbuf, libgdk-pixbuf2.0-bin, heif-thumbnailer, ffmpegthumbnailer,
  desktop-file-utils, xdg-utils, systemd-zram-generator, plymouth, plymouth-themes, libgl1-mesa-dri, libegl-mesa0, libglx-mesa0, mesa-vulkan-drivers,
- wf-recorder, pulseaudio-utils, pipewire-bin, pciutils, mesa-utils, udisks2, poppler-utils, python3-numpy, restic, efibootmgr, wtype, systemd-coredump, libgtk-4-media-gstreamer, gir1.2-gdkpixbuf-2.0
+ wf-recorder, pulseaudio-utils, pipewire-bin, alsa-ucm-conf, alsa-utils, usbutils, pciutils, mesa-utils, udisks2, poppler-utils, python3-numpy, python3-pikepdf, python3-websockets, restic, efibootmgr, wtype, systemd-coredump, libgtk-4-media-gstreamer, gir1.2-gdkpixbuf-2.0,
+ doodleos-whisper, orca, speech-dispatcher, speech-dispatcher-espeak-ng, exfatprogs, ntfs-3g, dosfstools,
+ tesseract-ocr, tesseract-ocr-eng, tesseract-ocr-osd, sane-utils, sane-airscan, qrencode, avahi-utils, fontconfig, iproute2, cryptsetup-bin,
+ gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, python3-gst-1.0, gir1.2-gst-plugins-base-1.0, python3-onnxruntime
 Recommends: nautilus, gnome-text-editor, loupe, showtime, papers, file-roller, gnome-disk-utility, gnome-calculator, foot,
  chromium, chromium-l10n, gnome-snapshot, baobab, fonts-noto-core, fonts-noto-color-emoji, fonts-noto-cjk,
- gstreamer1.0-plugins-good, gstreamer1.0-libav, firmware-linux-free, orca, speech-dispatcher-espeak-ng
+ gstreamer1.0-libav, firmware-linux-free
 Description: DoodleOS desktop
  A calm, modern desktop with built-in on-device AI: top bar, dock, Spotlight search,
  Launchpad, clipboard history, Control Center, Settings, App Store and login screen.
@@ -166,11 +185,35 @@ cat > "$D/DEBIAN/postinst" <<'EOF'
 set -e
 if [ "$1" = configure ]; then
   gtk-update-icon-cache -q -f /usr/share/icons/hicolor 2>/dev/null || true
+  # The tool that makes the images leaves its own plain file here, which says Debian. The normal link brings back our name.
+  if [ -f /etc/os-release ] && [ ! -L /etc/os-release ] && grep -qx 'IMAGE_ID=live' /etc/os-release; then ln -sfn ../usr/lib/os-release /etc/os-release; fi
   update-mime-database /usr/share/mime 2>/dev/null || true
   # Security: the kernel settings now, the firewall at every start, security updates on their own (Settings
   # can switch the last two off; that choice is the person's, so the file is only written the first time).
   sysctl --system >/dev/null 2>&1 || true
+  systemctl enable doodle-family.service doodle-startup-sound.service >/dev/null 2>&1 || true
+  systemd-tmpfiles --create doodleos-sound.conf >/dev/null 2>&1 || true
+  systemctl restart doodle-family.service >/dev/null 2>&1 || true
+  # Restore points and older versions of files, every hour (services/keeper). Does nothing on the USB stick.
+  systemctl enable doodle-keeper.timer doodle-goback.service doodle-reset.service >/dev/null 2>&1 || true
+  systemctl restart doodle-keeper.timer >/dev/null 2>&1 || true
+  # How much each app sends and receives (Settings > What Apps Did)
+  systemctl enable doodle-count.service >/dev/null 2>&1 || true
+  systemctl restart doodle-count.service >/dev/null 2>&1 || true
+  # Fingerprint and face: an account that may use the camera and nothing else, the notes in /run, and the door
+  systemd-sysusers doodleos-bio.conf >/dev/null 2>&1 || true
+  systemd-tmpfiles --create doodleos-bio.conf >/dev/null 2>&1 || true
+  systemctl enable doodle-bio.socket >/dev/null 2>&1 || true
+  systemctl stop doodle-bio.service >/dev/null 2>&1 || true
+  systemctl restart doodle-bio.socket >/dev/null 2>&1 || true
   systemctl enable doodle-firewall.service >/dev/null 2>&1 || true
+  systemctl enable doodle-power-tune.service >/dev/null 2>&1 || true   # battery tuning (Settings › Battery & Power)
+  systemctl enable doodle-chromebook-audio.service >/dev/null 2>&1 || true   # Chromebook sound; does nothing elsewhere
+  /usr/lib/doodle/chromebook-audio >/dev/null 2>&1 || true
+  systemctl start doodle-power-tune.service >/dev/null 2>&1 || true
+  systemctl enable fwupd-refresh.timer >/dev/null 2>&1 || true   # the firmware list stays fresh (Settings › Software Update)
+  # On already: the new rules now, not after the next restart
+  if systemctl is-active -q doodle-firewall.service; then /usr/sbin/nft -f /etc/doodleos/firewall.nft >/dev/null 2>&1 || true; fi
   systemctl start doodle-firewall.service >/dev/null 2>&1 || true
   if [ ! -e /etc/apt/apt.conf.d/20doodleos-auto-upgrades ]; then
     printf '%s\n' '// Written by Settings › Privacy & Security (doodle-admin auto-updates on|off).' \
@@ -195,6 +238,12 @@ if [ "$1" = configure ]; then
   flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo 2>/dev/null || true
   # The greeter user needs to read the shell's files and the video/input devices
   for g in video render input; do getent group "$g" >/dev/null && adduser --quiet _greetd "$g" 2>/dev/null || true; done
+  # Before 2.0 every account was in "input", which lets any program read what is typed, also by others
+  if [ -n "$2" ] && dpkg --compare-versions "$2" lt 2.0; then
+    for u in $(getent group input | cut -d: -f4 | tr , ' '); do
+      [ "$(id -u "$u" 2>/dev/null || echo 0)" -ge 1000 ] && gpasswd -d "$u" input >/dev/null 2>&1 || true
+    done
+  fi
   # The start-up menu theme goes where GRUB can read it before an encrypted disk is unlocked
   if [ -d /boot/grub ] && [ -d /usr/share/grub/themes/doodleos ]; then
     mkdir -p /boot/grub/themes
@@ -227,6 +276,23 @@ dpkg-deb --root-owner-group -Zxz --build "$D" "$OUT/doodleos-desktop_${VERSION}_
 L=$W/live
 mkdir -p "$L/DEBIAN" "$L/usr/lib/doodle" "$L/usr/share/doodle/shell/apps" "$L/usr/share/applications" "$L/usr/lib/live/config"
 install -m755 "$OS/services/installer/doodle-install" "$L/usr/lib/doodle/doodle-install"
+# Which copy of the live system starts, and memory mode when it's on an internal disk (in the stick's initramfs)
+install -Dm644 "$OS/services/installer/live-boot/9995-doodleos-medium" "$L/usr/lib/live/boot/9995-doodleos-medium"
+# "DoodleOS installer" (install from Windows) starts the installer once, even where the firmware ignores BootNext
+install -d "$L/usr/lib/systemd/system/multi-user.target.wants"
+cat > "$L/usr/lib/systemd/system/doodle-boot-once.service" <<'EOF'
+[Unit]
+Description=Start the DoodleOS installer partition only once
+ConditionPathIsDirectory=/sys/firmware/efi
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/doodle/doodle-install boot-once
+
+[Install]
+WantedBy=multi-user.target
+EOF
+ln -s ../doodle-boot-once.service "$L/usr/lib/systemd/system/multi-user.target.wants/doodle-boot-once.service"
 cp -r "$OS/shell/apps/installer" "$L/usr/share/doodle/shell/apps/installer"
 cat > "$L/usr/share/applications/doodle-installer.desktop" <<'EOF'
 [Desktop Entry]
@@ -275,6 +341,8 @@ Depends: doodleos-desktop (= $VERSION), live-boot, live-config, live-config-syst
 Description: DoodleOS live session and installer
  Runs DoodleOS from a USB stick and installs it. Removed by the installer.
 EOF
+# The initramfs is made again with 9995-doodleos-medium in it
+echo "activate-noawait update-initramfs" > "$L/DEBIAN/triggers"
 find "$L" \( -name '._*' -o -name .DS_Store -o -name __pycache__ \) -prune -exec rm -rf {} +   # a Mac's leftovers
 dpkg-deb --root-owner-group -Zxz --build "$L" "$OUT/doodleos-live_${VERSION}_all.deb" >/dev/null
 ls -la "$OUT"/*.deb

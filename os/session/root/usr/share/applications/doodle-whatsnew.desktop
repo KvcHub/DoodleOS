@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=What’s New
+Exec=doodle-app whatsnew
+Icon=doodle-whatsnew
+StartupWMClass=org.doodleos.Whatsnew

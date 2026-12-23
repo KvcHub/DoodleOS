@@ -2,10 +2,16 @@
 """Talk to the desktop from a keyboard shortcut or a terminal.
 
   doodlectl spotlight | launchpad | clipboard | control-center | menu | show-desktop
+  doodlectl tour                       shows where everything is
   doodlectl capture                    the screenshot and recording toolbar
   doodlectl record                     start or stop a screen recording
   doodlectl snap | workspaces          layouts for the window in front; the workspaces
   doodlectl writer | voice             the writing helper for selected text; voice control
+  doodlectl palette | notifications | emoji    commands; what popped up; smileys and symbols
+  doodlectl translate | read-text | captions   translate the selection; copy text from a picture; live captions
+  doodlectl nearby | nearby-send FILE…  send files to another computer in the room
+  doodlectl drop send FILE | note "text" | receive CODE [KEY] | stop | status
+  doodlectl drop-send FILE…            stream a file live with Doodle Drop (zero cloud storage)
   doodlectl focus NAME|off             turn a focus mode on or off
   doodlectl ask-screen                 select part of the screen and ask the AI about it
   doodlectl screenshot area|screen     save a screenshot to Pictures/Screenshots
@@ -16,10 +22,12 @@
   doodlectl ask "question"             ask the AI and print the answer
   doodlectl command "what you want"    a terminal command for it (only shown, never run)
   doodlectl cloud ADDRESS|off          use your own DoodleOS cloud (services/cloud/run-local.sh)
-  doodlectl publish FILE.doodle        send your app to the Doodle Store (needs a Doodle Account)
+  doodlectl publish FILE.doodle        send your app to the App Store (needs a Doodle Account)
+  doodlectl phone send FILE…            send files to your phone
   doodlectl reader                     screen reader on or off
   doodlectl volume up|down|mute | mic-mute | brightness up|down    change it and show the level
   doodlectl status                     print the system status as JSON
+  doodlectl archive-make FILE...       pack files into one .tar.gz next to them (Files › Scripts)
   doodlectl clip-changed               (used by the clipboard watcher)"""
 import json
 import os
@@ -48,7 +56,7 @@ def call(path, body=None, stream=False):
         sys.exit(f"doodlectl: {e}")
     return r if stream else json.load(r)
 
-SHELL = {"spotlight", "launchpad", "clipboard", "control-center", "menu", "show-desktop", "capture", "snap", "workspaces", "voice"}
+SHELL = {"spotlight", "launchpad", "clipboard", "control-center", "menu", "show-desktop", "swipe-down", "capture", "snap", "workspaces", "voice", "tour", "palette", "notifications", "emoji", "read-text", "nearby", "translate", "calendar"}
 
 def _out(*cmd):
     try:
@@ -121,7 +129,13 @@ def main(argv):
         print(__doc__.strip())
         return
     cmd, rest = argv[0], argv[1:]
-    if cmd in SHELL:
+    if cmd == "translate":
+        call("writer/open", {"translate": True})
+    elif cmd == "gesture" and rest:                             # from the window manager: what three or four fingers did
+        go = {"up": "workspaces", "down": "swipe-down", "pinch": "launchpad", "spread": "show-desktop"}.get(rest[0])
+        if go:
+            call("shell", {"cmd": go, "arg": None})
+    elif cmd in SHELL:
         call("shell", {"cmd": cmd, "arg": rest[0] if rest else None})
     elif cmd == "ask-screen":
         call("screenshot", {"mode": "area", "ask": True})
@@ -131,18 +145,68 @@ def main(argv):
             print(r["path"])
     elif cmd == "record":
         call("capture/toggle", {})
+    elif cmd == "assist" and rest:
+        call("window/assist", {"region": rest[0]})
+    elif cmd == "small":
+        call("window/small", {})
     elif cmd == "cloud":
         r = call("cloud/use", {"url": rest[0] if rest else ""})["server"]
         print("DoodleOS cloud: " + (r or "none"))
     elif cmd == "publish" and rest:
         r = call("dstore/publish", {"path": os.path.abspath(rest[0])})
-        print(f"{r['id']} {r['version']} is sent. It shows up in the Doodle Store when it has been looked at.")
+        print(f"{r['id']} {r['version']} is sent. It's in the App Store once somebody has looked at it.")
+    elif cmd == "bio" and rest and rest[0] in ("lock", "wake"):  # from doodle-idle: the screen got locked; somebody came back
+        call("bio/" + rest[0], {})
     elif cmd == "reader":
         print("on" if call("access/reader", {})["on"] else "off")
     elif cmd == "command" and rest:
         command(" ".join(rest))
     elif cmd == "writer":
         call("writer/open", {})
+    elif cmd == "captions":
+        call("captions/toggle", {})
+    elif cmd == "corner" and rest:
+        call("window/corner", {"corner": rest[0]})
+    elif cmd == "nearby-send" and rest:                       # from the menu in Files
+        call("shell", {"cmd": "nearby", "arg": {"paths": [os.path.abspath(f) for f in rest]}})
+    elif cmd == "archive-make" and rest:                      # from the menu in Files: Compress to a .tar.gz file
+        try:
+            call("archive", {"action": "make", "paths": [os.path.abspath(f) for f in rest], "open_window": True})
+        except SystemExit as e:
+            subprocess.run(["notify-send", "-a", "Archives", "-i", "package-x-generic", str(e).removeprefix("doodlectl: ")], check=False)
+            raise
+    elif cmd == "drop-send" and rest:                         # from the menu in Files
+        try:
+            call("sys/drop", {"action": "send", "path": os.path.abspath(rest[0]), "open_pane": True})
+        except SystemExit as e:
+            subprocess.run(["notify-send", "-a", "Doodle Drop", "-i", "folder-remote", str(e).removeprefix("doodlectl: ")], check=False)
+            raise
+    elif cmd == "drop":
+        sub = rest[0] if rest else "status"
+        if sub == "send" and len(rest) > 1:
+            r = call("sys/drop", {"action": "send", "path": os.path.abspath(rest[1])})
+            a = r.get("active") or {}
+            print(f"Doodle Drop ready ({a.get('name', '')}):\n  Code: {a.get('code', '')}   Key: {a.get('secret', '')}\n  Link: {a.get('link', '')}")
+        elif sub == "note" and len(rest) > 1:
+            r = call("sys/drop", {"action": "send", "note": " ".join(rest[1:])})
+            a = r.get("active") or {}
+            print(f"Doodle Drop note ready:\n  Code: {a.get('code', '')}   Key: {a.get('secret', '')}\n  Link: {a.get('link', '')}")
+        elif sub == "receive" and len(rest) > 1:
+            import time
+            call("sys/drop", {"action": "receive", "code": rest[1], "secret": rest[2] if len(rest) > 2 else ""})
+            while True:
+                st = call("sys/drop")
+                if not st.get("active"):
+                    if st.get("error"):
+                        sys.exit("doodlectl: " + st["error"])
+                    h = (st.get("history") or [{}])[0]
+                    print(h.get("note") if h.get("note") and not h.get("path") else h.get("path") or "Received.")
+                    break
+                time.sleep(0.4)
+        elif sub == "stop":
+            call("sys/drop", {"action": "stop"})
+        else:
+            print(json.dumps(call("sys/drop"), indent=1))
     elif cmd == "focus":
         want = " ".join(rest).lower()
         modes = call("sys/focus")["modes"]
@@ -163,8 +227,14 @@ def main(argv):
                 call("shell", {"cmd": "permission", "arg": r})
             elif r.get("blocked"):
                 call("shell", {"cmd": "app-blocked", "arg": r})
+    elif cmd == "phone" and rest[:1] == ["send"] and len(rest) > 1:
+        try:
+            call("sys/phone", {"action": "send", "paths": [os.path.abspath(f) for f in rest[1:]]})
+        except SystemExit as e:                               # started from Files: there's no terminal to read this in
+            subprocess.run(["notify-send", "-a", "Phone", "-i", "phone", str(e).removeprefix("doodlectl: ")], check=False)
+            raise
     elif cmd == "clip-changed":
-        sys.stdin.read() if not sys.stdin.isatty() else None      # wl-paste --watch passes the data; doodled reads it itself
+        sys.stdin.buffer.read() if not sys.stdin.isatty() else None      # wl-paste --watch passes the data; doodled reads it itself
         call("clipboard/changed", {})
     elif cmd in ("volume", "brightness"):
         level(cmd, argv[1] if len(argv) > 1 else None)

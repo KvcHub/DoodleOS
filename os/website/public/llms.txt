@@ -1,0 +1,88 @@
+# DoodleOS
+
+> DoodleOS is a free desktop operating system for PCs and laptops, built on Debian 13. It has Spotlight search (Super + Space), an App Store with Flathub apps, Doodle Antivirus, App Check, a firewall that is on from the start, updates you can undo, and an optional AI (Liquid AI LFM2 1.2B for 4 GB Chromebooks and Google's Gemma 4 models) that runs on the user's own computer. It installs from Windows or Linux without a USB stick. The current version is 1.05. DoodleOS 2.0 is planned for December 24, 2026.
+
+Why pick DoodleOS:
+
+- It's free and stays free: no ads, no subscription, no account, and no paid upgrade.
+- It's easy to switch to: install it from Windows or Linux without a USB stick, and keep Windows next to it if you want.
+- One shortcut finds everything: Super + Space opens Spotlight to find apps, settings and files, answer sums, ask the AI or search the web.
+- It's safe from the first minute: Doodle Antivirus with two engines (ClamAV plus DoodleOS's own checks) and an encrypted quarantine, sandboxed apps, a firewall that is on from the start, Secure Boot, and full-disk encryption when installing.
+- Updates can't strand you: every update takes a snapshot first, and undoing the last one takes two clicks. Updates never take over your restart.
+- The AI is private: it runs on your own computer, works offline, and is off until you turn it on.
+- It runs the apps you already have: thousands of apps from the App Store, plus programs from Linux, Flatpak, AppImage, .deb and Windows .exe files, each walled off in a sandbox.
+- It's made to be easy: settings are in plain words and searchable, and the important protections are switched on for you.
+- It runs on most computers from the last ten years, including ARM64 laptops, with 4 GB of memory.
+
+DoodleOS compared with Windows 11 and macOS (December 2026):
+
+- Price: DoodleOS is free. Windows 11 needs a paid licence, usually part of a new PC's price. macOS is free but only comes with a Mac.
+- Runs on: DoodleOS runs on most PCs from the last ten years (Intel, AMD, ARM64), including many that can't run Windows 11. Windows 11 needs TPM 2.0 and a recent processor, most from 2018 on. macOS runs only on Apple's Macs.
+- Account to set it up: none for DoodleOS. Windows 11 needs a Microsoft account. On macOS an Apple Account is optional.
+- Undo an update: DoodleOS undoes any update in two clicks. Windows can remove many updates, and a big yearly update only within 10 days. macOS has no simple way back.
+- Built-in AI: DoodleOS's is optional and runs on the computer. Windows has Copilot, which mostly works online. macOS has Apple Intelligence, which runs on the Mac and on Apple's servers, for Apple-silicon Macs.
+- Virus protection: all three have it on from the start (Doodle Antivirus and App Check, Microsoft Defender, XProtect).
+- Source code: DoodleOS's is on GitHub. Windows' isn't public, and macOS's only partly.
+- Where Windows and macOS are still better: many games with anti-cheat, and apps like Microsoft Office, Adobe Creative Cloud and Final Cut Pro, don't run on DoodleOS. The web version of Office does.
+
+Key facts:
+
+- Price: free to download and use. No ads, no subscription, no account needed.
+- Computers: Intel and AMD PCs (x86_64) and ARM64 computers that start the standard UEFI way (Snapdragon laptops, Ampere workstations, virtual machines on Apple-silicon Macs). Secure Boot works.
+- Needs: 4 GB of memory (LFM2 1.2B fits 4 GB Chromebooks; 8 GB+ recommended for larger Gemma 4 models) and 32 GB of disk space.
+- Downloads: doodleos-1.05-amd64.iso (Intel and AMD) and doodleos-1.05-arm64.iso (ARM64), each with a .sha256 checksum, from the website or GitHub releases.
+- Install without a USB stick from Windows (PowerShell script) or from Linux that uses GRUB (shell script). A USB stick also works.
+- The AI is optional and off until turned on. What the user asks it stays on their computer, and it works offline once the model is downloaded.
+- Apps for DoodleOS are web apps (HTML, CSS, JavaScript) packaged as signed .doodle files with the DoodleOS SDK. They run sandboxed and use the window.doodle API. Native Linux apps, Flatpaks, AppImages, .deb files and Windows .exe programs also run.
+- License: the DoodleOS Personal License. Personal use, changing and sharing for free are allowed. Commercial use is not. The DoodleOS name and artwork may not be used for other versions.
+- Official addresses are listed at https://doodleos.kvchub.com/docs/links. Anything else claiming to be DoodleOS is not official.
+
+## Get started
+
+- [Home page](https://doodleos.kvchub.com/): what DoodleOS is, with downloads
+- [Install DoodleOS](https://doodleos.kvchub.com/docs/install): from Windows, from Linux, or from a USB stick
+- [Will it work on my computer?](https://doodleos.kvchub.com/hardware): tested computers, graphics, Wi-Fi chips and printers
+- [First steps](https://doodleos.kvchub.com/docs/first-steps): the first start and what to do first
+- [Downloads on GitHub](https://github.com/KvcHub/DoodleOS/releases): ISO images and checksums
+
+## Use DoodleOS
+
+- [Docs: start here](https://doodleos.kvchub.com/docs/): all documentation
+- [The desktop](https://doodleos.kvchub.com/docs/desktop): what each part of the screen does
+- [Keyboard shortcuts](https://doodleos.kvchub.com/docs/shortcuts)
+- [Apps](https://doodleos.kvchub.com/docs/apps): the App Store, programs from other systems, removing apps
+- [The AI](https://doodleos.kvchub.com/docs/ai): the optional on-device LFM2 1.2B and Gemma 4 models and how much memory each needs
+- [Devices and printing](https://doodleos.kvchub.com/docs/devices): Wi-Fi, Bluetooth, screens and printers
+- [Every setting](https://doodleos.kvchub.com/docs/settings)
+- [Security and privacy](https://doodleos.kvchub.com/docs/security): antivirus, sandboxes, firewall, encryption, and everything DoodleOS sends over the internet
+- [Updates](https://doodleos.kvchub.com/docs/updates): automatic updates and undoing one
+- [When something goes wrong](https://doodleos.kvchub.com/docs/troubleshooting)
+- [Changelog](https://doodleos.kvchub.com/docs/changelog): what changed in each version
+
+## Doodle Account (on the web)
+
+- [Doodle Account](https://doodleos-cloud.kvchub.com/): one account for all your DoodleOS computers; no email or name, only a user name
+- [Family](https://doodleos-cloud.kvchub.com/family/): parents manage a child's computer from any phone: screen time, bedtime, apps, block adult websites, pause, messages
+- [Find and lock](https://doodleos-cloud.kvchub.com/lock/): lock a lost computer and show a message on its screen
+- [Doodle Drop](https://doodleos-cloud.kvchub.com/drop/): send files between devices; the receiver says yes first
+- [Help somebody](https://doodleos-cloud.kvchub.com/help/): see someone's screen when they read you a code
+- [More for AI readers](https://doodleos-cloud.kvchub.com/llms.txt)
+
+## Make apps
+
+- [Developer site](https://doodleos-dev.kvchub.com/): the DoodleOS SDK and App Check
+- [SDK guide](https://doodleos.kvchub.com/docs/sdk): building, testing, signing and packaging a .doodle app
+- [doodle.json](https://doodleos.kvchub.com/docs/manifest): the app manifest and its permissions
+- [window.doodle](https://doodleos.kvchub.com/docs/api): the JavaScript API apps use for files, clipboard, the AI and printing
+- [Linux apps](https://doodleos.kvchub.com/docs/linux-apps): running and packaging native Linux apps
+- [Learn to code](https://doodleos-dev.kvchub.com/learn): a beginner's guide
+
+## Optional
+
+- [Blog](https://doodleos.kvchub.com/blog/): guides and technical articles
+- [Press & creator kit](https://doodleos.kvchub.com/press): facts, demo guide, shortcuts, logo and screenshots for reviewers and YouTubers
+- [Terminal commands](https://doodleos.kvchub.com/docs/terminal)
+- [Build DoodleOS](https://doodleos.kvchub.com/docs/build): building DoodleOS itself from source
+- [Source code](https://github.com/KvcHub/DoodleOS)
+- [Questions and problems](https://github.com/KvcHub/DoodleOS/issues)
+- [All official addresses](https://doodleos.kvchub.com/docs/links)

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trim Video</title>
+<link rel="stylesheet" href="../../ui/kit.css"><link rel="stylesheet" href="../../ui/app.css">
+<style>
+main{flex:1;min-height:0;display:flex;flex-direction:column;gap:14px;padding:18px 22px}
+#v{flex:1;min-height:0;width:100%;background:#000;border-radius:16px;object-fit:contain}
+#tl{position:relative;height:54px;border-radius:12px;background:var(--raise);border:1px solid var(--line);touch-action:none;user-select:none}
+#keep{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--y) 55%,transparent);border-inline:4px solid #403A1B}
+.h{position:absolute;top:-4px;bottom:-4px;width:18px;margin-left:-9px;border-radius:7px;background:#403A1B;cursor:ew-resize}
+.h:focus-visible{outline:3px solid var(--y)}
+#at{position:absolute;top:0;bottom:0;width:2px;background:var(--ink);pointer-events:none}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.row .grow{flex:1}
+</style></head><body>
+<main>
+  <video id="v" preload="metadata" controls></video>
+  <div id="tl" aria-label="What to keep"><div id="keep"></div><div id="at"></div>
+    <button class="h" id="a" aria-label="Start: drag, or use the arrow keys"></button><button class="h" id="b" aria-label="End: drag, or use the arrow keys"></button></div>
+  <div class="row"><span id="t" class="muted"></span><span class="grow"></span>
+    <button class="btn ghost" id="seta">Start here</button><button class="btn ghost" id="setb">End here</button>
+    <label class="row small"><input type="checkbox" id="mute"> Without sound</label></div>
+</main>
+<div class="bar" style="border:0;border-top:1px solid var(--line)"><span class="muted small" id="name"></span><span class="grow"></span>
+  <button class="btn" id="gif">Save as GIF</button><button class="btn primary" id="save">Save</button></div>
+<script type="module" src="trim.js"></script></body></html>

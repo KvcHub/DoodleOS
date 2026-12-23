@@ -1,0 +1,6 @@
+Small models for logging in with the face (services/bio/doodle-face). They run on this computer only.
+
+find.onnx            YuNet, face_detection_yunet_2023mar (OpenCV Zoo), MIT license
+know.onnx            SFace, face_recognition_sface_2021dec_int8 (OpenCV Zoo), Apache License 2.0
+real-a.onnx          MiniFASNetV2 (Silent-Face-Anti-Spoofing by Minivision, ONNX by yakhyo), Apache License 2.0
+real-b.onnx          MiniFASNetV1SE (the same), Apache License 2.0

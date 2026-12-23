@@ -10,7 +10,7 @@ table inet doodle_firewall {
 	set doors {
 		type inet_proto . inet_service
 		flags timeout
-		comment "opened for a while by Settings > Sync, closes by itself"
+		comment "opened for a while by Settings > Sync (closes by itself) or for as long as a feature is on"
 	}
 	chain input {
 		type filter hook input priority filter; policy drop;
@@ -23,6 +23,11 @@ table inet doodle_firewall {
 		udp dport 5353 accept comment "mDNS: printers, speakers and other devices"
 		udp dport { 53, 67 } accept comment "Hotspot: only answered while you share a connection"
 		tcp dport 53 accept comment "Hotspot DNS"
+		ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16 } udp dport 1816 accept comment "Doodle Phone Connect at home: only answered once a phone was added"
+		ip6 saddr { fe80::/10, fc00::/7 } udp dport 1816 accept comment "the same"
 		meta l4proto . th dport @doors accept
 	}
 }
+
+# What Settings opened for good, like Nearby Share (doodle-admin door nearby)
+include "/etc/doodleos/doors.d/*.nft"

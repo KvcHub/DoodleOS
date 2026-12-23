@@ -1,0 +1,9 @@
+[Unit]
+Description=DoodleOS restore point and older versions of files
+ConditionPathIsMountPoint=/.snapshots
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/doodle/doodle-keeper hour
+Nice=15
+IOSchedulingClass=idle

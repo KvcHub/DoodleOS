@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SwitchToDoodleOS</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect x='2' y='2' width='44' height='44' rx='13' fill='%23F5E636'/%3E%3Cpath d='M13 24h20M25 15l9 9-9 9' fill='none' stroke='%23403A1B' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+:root{color-scheme:light dark;--y:#F5E636;--cream:#FFF8A8;--bg:light-dark(#F2F1E6,#1C1A0C);--ink:light-dark(#403A1B,#F2F1E6);--soft:light-dark(#6d6644,#bdb79a);--line:light-dark(#e2dfcc,#37321a);--raise:light-dark(#fff,#2d2914);--chip:light-dark(#e4e1cd,#3d381e);--bad:light-dark(#b3261e,#ff8a80)}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink);min-height:100vh;display:flex;flex-direction:column;-webkit-user-select:none;user-select:none}
+main{flex:1;width:100%;max-width:660px;margin:0 auto;padding:34px 24px 24px}h1{font-size:30px;line-height:1.15;margin:0 0 8px;letter-spacing:-.01em}h2{font-size:17px;margin:0}p{margin:0 0 14px}.soft{color:var(--soft)}.small{font-size:13px}
+button,input{font:inherit;color:inherit}button{border:0;border-radius:12px;background:var(--chip);padding:10px 18px;font-weight:600}button:hover{filter:brightness(.96)}button.go{background:var(--y);color:#403A1B}button[disabled]{opacity:.45}button.plain{background:none;text-decoration:underline;padding:6px 2px;font-weight:500}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+#code{width:100%;font:700 34px/1.2 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.06em;text-align:center;text-transform:uppercase;padding:18px 8px;border-radius:18px;border:2px solid var(--line);background:var(--raise);outline:none}#code:focus{border-color:var(--ink)}
+#addr{width:100%;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--raise);-webkit-user-select:text;user-select:text}
+ol.how{padding-left:20px;margin:0 0 18px}.row{display:flex;gap:12px;align-items:center}.grow{flex:1}.list{background:var(--raise);border:1px solid var(--line);border-radius:18px;overflow:hidden;margin:16px 0}
+.it{display:flex;gap:14px;align-items:center;padding:12px 16px;border-top:1px solid var(--line);width:100%;text-align:left}.it:first-child{border-top:0}.it .t{flex:1;min-width:0}.it small{display:block;color:var(--soft);font-size:13px}.it b{font-weight:600}.it .n{text-align:right;font-variant-numeric:tabular-nums;color:var(--soft);white-space:nowrap}
+input[type=checkbox]{width:20px;height:20px;accent-color:#403A1B;flex:none;margin:0}@media (prefers-color-scheme:dark){input[type=checkbox]{accent-color:#F5E636}}
+.bar{height:14px;border-radius:9px;background:var(--chip);overflow:hidden;margin:18px 0 10px}.bar i{display:block;height:100%;background:var(--y);transition:width .4s}.now{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:20px}
+.err{color:var(--bad);min-height:22px;margin:12px 0 0}.ok{width:64px;height:64px;border-radius:20px;background:var(--y);display:grid;place-items:center;margin-bottom:18px}.miss{max-height:200px;overflow:auto;font-size:13px;-webkit-user-select:text;user-select:text;background:var(--raise);border-radius:14px;padding:8px 14px}
+details{margin:16px 0}summary{font-weight:600}footer{padding:14px 24px;text-align:center;color:var(--soft);font-size:12.5px}.spin{width:18px;height:18px;border-radius:50%;border:3px solid var(--chip);border-top-color:var(--ink);animation:s 1s linear infinite;flex:none}@keyframes s{to{transform:rotate(1turn)}}@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<main id="m" aria-live="polite"></main><footer>This app only reads. It changes and deletes nothing on this computer, and sends nothing over the internet.</footer>
+<script>
+'use strict';
+const key = location.pathname.slice(1), m = document.getElementById('m'), $ = q => m.querySelector(q);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const size = b => { const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0; while (b >= 1000 && i < 4) { b /= 1000; i++; } return (i && b < 10 ? b.toFixed(1) : Math.round(b)) + ' ' + u[i]; };
+const many = (n, w) => n.toLocaleString() + ' ' + w + (n === 1 ? '' : 's');
+const WHY = { you: 'You stopped it.', full: 'There’s no room left.', drive: 'The drive was pulled out, or can’t be written to.', line: 'The other computer couldn’t be reached for a quarter of an hour.', code: 'Your DoodleOS computer shows a new code now. Type that one.', disk: 'The other computer couldn’t save a file.', them: 'It was stopped on the other computer.' };
+let s = null, page = 'code', err = '', pick = null, drives = null, drive = '', busy = false, last = '', code = '', addr = '', more = false, gone = 0;
+async function api(what, body) {
+  const r = await fetch('/api/' + what, { method: body ? 'POST' : 'GET', headers: { 'X-Key': key }, body: body && JSON.stringify(body) });
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'That didn’t work.'); return j;
+}
+const picked = () => (s.groups || []).filter(g => pick?.has(g.id));
+const left = j => { const v = j.bytes / j.seconds; if (j.seconds < 4 || !v) return ''; const t = (j.all - j.bytes) / v; return t < 60 ? 'less than a minute left' : t < 5400 ? 'about ' + many(Math.round(t / 60), 'minute') + ' left' : 'about ' + many(Math.round(t / 3600), 'hour') + ' left'; };
+const codeRow = () => `<button type="button" class="plain" data-a="usb">Onto a USB drive instead</button><span class="grow"></span>${busy ? '<span class="spin"></span><span class="soft">Looking…</span>' : ''}<button class="go" ${busy ? 'disabled' : ''}>Connect</button>`;
+const V = {
+  code: () => `<h1>Move to DoodleOS</h1><p class="soft">This copies your files, pictures, music, bookmarks and more to your DoodleOS computer.</p>
+    <p class="soft small"><b>Already set up DoodleOS?</b> That’s fine: this works any time, during setup or weeks later.</p>
+    <ol class="how"><li>On your DoodleOS computer, open <b>Bring Your Things</b>. It’s in Launchpad (<b>Super + A</b>), and setup offers it too.</li><li>Type the code you see there:</li></ol>
+    <form id="f"><input id="code" aria-label="Code" autocomplete="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX" maxlength="20" value="${esc(code)}">
+    <details id="d" ${more ? 'open' : ''}><summary>The computer isn’t found?</summary><p class="soft small">Both have to be in the same Wi-Fi, or joined with a network cable. In some networks computers can’t see each other: then type the address shown on DoodleOS, like 192.168.1.20.</p><input id="addr" aria-label="Address" placeholder="Address" value="${esc(addr)}"></details>
+    <p class="err" role="alert">${esc(err)}</p><div class="row">${codeRow()}</div></form>`,
+  drive: () => `<h1>Onto a USB drive</h1><p class="soft">For when DoodleOS goes onto this same computer. Plug in a drive with enough room. What’s on it stays. Don’t use the drive you install DoodleOS from. After installing, open <b>Bring Your Things</b> on DoodleOS (any time, it’s in Launchpad) and plug the drive in.</p>
+    <div class="list">${(drives || []).map((d, i) => `<label class="it"><input type="radio" name="dr" value="${i}" ${d.path === drive ? 'checked' : ''}><span class="t"><b>${esc(d.name)}</b></span><span class="n">${size(d.free)} free</span></label>`).join('') || '<div class="it soft">No drive found yet. It appears here when you plug it in.</div>'}</div>
+    <p class="soft small">Anybody who has the drive can read what’s on it. Empty it when you’re done.</p><div class="row"><button data-a="back">Back</button><span class="grow"></span><button class="go" data-a="choose" ${drive ? '' : 'disabled'}>Continue</button></div>`,
+  choose: () => {
+    const l = s.groups || [], p = picked(), b = p.reduce((n, g) => n + g.bytes, 0), free = drive ? drives?.find(d => d.path === drive)?.free : s.to?.free, full = free > 0 && b > free;
+    return `<h1>What should come along?</h1><p class="soft">${drive ? 'Onto the USB drive' : `To <b>${esc(s.to?.name)}</b>`}${free > 0 ? `, which has ${size(free)} free` : ''}.</p>
+    ${s.looking ? '<div class="row" style="padding:20px 0"><span class="spin"></span>Counting your files…</div>' : `<div class="list">${l.map(g => `<label class="it"><input type="checkbox" data-g="${g.id}" ${pick?.has(g.id) ? 'checked' : ''} ${g.files ? '' : 'disabled'}><span class="t"><b>${esc(g.name)}</b>${g.note ? `<small>${esc(g.note)}</small>` : ''}${g.away ? `<small>${many(g.away, 'file')} only in the cloud. Sign in to that cloud on DoodleOS, or download them here first.</small>` : ''}${g.shut ? `<small>${s.system === 'mac' ? (g.id === 'bookmarks' ? 'For Safari’s bookmarks: System Settings › Privacy & Security › Full Disk Access, switch this app on, then count again.' : 'The Mac doesn’t let this app look. System Settings › Privacy & Security › Files & Folders, switch this app on, then count again.') : 'Some of it can’t be read.'}</small>` : ''}</span><span class="n">${g.id === 'bookmarks' || !g.files ? '' : many(g.files, 'file') + '<br>' + size(g.bytes)}</span></label>`).join('')}</div>`}
+    <p class="err" role="alert">${full ? 'There isn’t enough room for all of it. Choose less.' : esc(err)}</p><div class="row"><button data-a="back">Back</button>${s.looking ? '' : '<button class="plain" data-a="look">Count again</button>'}<span class="grow"></span><span class="soft">${p.length ? size(b) : ''}</span><button class="go" data-a="start" ${p.length && !full && !busy && !s.looking ? '' : 'disabled'}>Copy</button></div>`;
+  },
+  job: () => {
+    const j = s.job, p = j.all ? Math.min(100, 100 * j.bytes / j.all) : 0;
+    if (j.state === 'done') return `<div class="ok"><svg viewBox="0 0 24 24" width="36" fill="none" stroke="#403A1B" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.500l4.500 4.500L19 7"/></svg></div><h1>All copied</h1><p>${many(j.files - j.missed, 'file')}, ${size(j.bytes)}. ${drive ? 'Remove the drive safely and install DoodleOS. Then, during setup or any time later, open <b>Bring Your Things</b> there (it’s in Launchpad) and plug the drive in.' : `Go on at <b>${esc(j.to)}</b>: your bookmarks are in the browser there, and it offers to install your apps.`}</p>${j.missed ? `<h2>${many(j.missed, 'file')} couldn’t be copied</h2><p class="soft small">Close the programs that have them open and copy again: only these are sent then.</p><div class="miss">${j.left.map(x => `${esc(x.p)} <span class="soft">· ${esc(x.why)}</span>`).join('<br>')}</div>` : ''}<p class="soft small" style="margin-top:16px">Keep this computer as it is until you’ve seen that everything is there.</p><div class="row"><button data-a="again">Copy more</button><span class="grow"></span><button class="go" data-a="quit">Close</button></div>`;
+    if (j.state === 'failed') return `<h1>It stopped</h1><p>${esc(WHY[j.why] || j.why)}</p><p class="soft">${j.files ? many(j.files, 'file') + ' arrived. ' : ''}Doing it again only copies the rest.</p><div class="row"><span class="grow"></span><button class="go" data-a="again">Try again</button></div>`;
+    return `<h1>${j.state === 'waiting' ? 'The connection broke' : drive ? 'Copying to the drive' : `Copying to ${esc(j.to)}`}</h1><p class="soft">${j.state === 'waiting' ? 'It goes on by itself where it stopped, as soon as the other computer is there again.' : 'You can go on using this computer. Keep it switched on and this window open.'}</p>
+      <div class="bar" role="progressbar" aria-valuenow="${Math.round(p)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${p}%"></i></div><div class="row"><span>${size(j.bytes)} of ${size(j.all)}</span><span class="grow"></span><span class="soft">${j.state === 'running' ? left(j) : ''}</span></div>
+      <div class="now soft small">${esc(j.now.replace(/^@[^/]+\//, ''))}</div><div class="row" style="margin-top:18px"><span class="soft small grow">${j.files.toLocaleString()} of ${many(j.total, 'file')}</span><button data-a="stop">Stop</button></div>`;
+  },
+};
+function draw(force) {
+  if (!s) return;
+  // The code page is never drawn again while it's showing: that would take the text box away from under the person
+  // typing in it (the cursor jumped and letters got lost). Only the message and the buttons below it change.
+  if (page === 'code' && !force && m.dataset.page === 'code' && $('#code')) {
+    const e = m.querySelector('.err'), r = m.querySelector('.row');
+    if (e && e.textContent !== err) e.textContent = err;
+    const row = codeRow(); if (r && r.dataset.h !== row) { r.innerHTML = row; r.dataset.h = row; }
+    return;
+  }
+  const h = V[page]();
+  if (h === last && !force) return;
+  last = h;
+  m.dataset.page = page;
+  const f = document.activeElement?.id || (document.activeElement?.dataset?.g && `[data-g=${document.activeElement.dataset.g}]`), y = m.querySelector('.miss')?.scrollTop;
+  m.innerHTML = h;
+  if (y) m.querySelector('.miss').scrollTop = y;
+  const el = f ? (f[0] === '[' ? $(f) : document.getElementById(f)) : page === 'code' ? $('#code') : null;
+  if (el) { el.focus(); if (el.tagName === 'INPUT' && el.type !== 'checkbox' && el.type !== 'radio') el.setSelectionRange(el.value.length, el.value.length); }
+}
+const copying = () => !!s?.job && ['running', 'waiting'].includes(s.job.state);   // asked by the Mac's window too
+addEventListener('beforeunload', e => { if (copying()) e.preventDefault(); });
+const go = p => { page = p; err = ''; draw(); };
+async function load() {
+  try { s = await api('state'); gone = 0; } catch { if (++gone > 4) { m.innerHTML = '<h1>The app was closed</h1><p class="soft">Open SwitchToDoodleOS again to go on. What has been copied stays copied.</p>'; clearInterval(t); } return; }
+  if (!pick && !s.looking && s.groups?.length) pick = new Set(s.groups.filter(g => g.on && g.files).map(g => g.id));
+  if (s.job) page = 'job'; else if (page === 'job') page = 'code';
+  if (page === 'choose' && !drive && !s.to && !busy) { page = 'code'; err = 'The other computer closed the connection. Type the code it shows now.'; }
+  draw();
+}
+async function look4() { drives = (await api('drives', {}).catch(() => ({}))).drives || []; if (drive && !drives.some(d => d.path === drive)) drive = ''; if (page === 'drive') draw(); }
+m.addEventListener('input', e => {
+  if (e.target.id === 'code') {
+    const at = e.target.selectionStart === e.target.value.length, c = e.target.value.toUpperCase().replace(/[^2-9A-HJ-NP-Z]/g, '').slice(0, 12);
+    if (at) e.target.value = c.replace(/(.{4})(?=.)/g, '$1-');
+    code = e.target.value;
+  }
+  if (e.target.id === 'addr') addr = e.target.value;
+});
+m.addEventListener('toggle', e => { if (e.target.id === 'd') more = e.target.open; }, true);
+m.addEventListener('change', e => {
+  if (e.target.dataset.g) { pick[e.target.checked ? 'add' : 'delete'](e.target.dataset.g); draw(); }
+  if (e.target.name === 'dr') { drive = drives[+e.target.value].path; draw(); }
+});
+m.addEventListener('submit', async e => {
+  e.preventDefault(); if (busy) return;
+  busy = true; err = ''; draw();
+  try { await api('connect', { code, address: addr }); drive = ''; s = await api('state'); page = 'choose'; } catch (x) { err = x.message; }
+  busy = false; draw(true);
+});
+m.addEventListener('click', async e => {
+  const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
+  if (a === 'usb') { go('drive'); look4(); }
+  if (a === 'back') { if (page === 'choose' && drive) go('drive'); else { drive = ''; go('code'); } }
+  if (a === 'choose') go('choose');
+  if (a === 'look') { pick = null; await api('look', {}); s.looking = true; draw(); }
+  if (a === 'start') { busy = true; draw(); try { await api('start', { groups: [...pick], drive }); } catch (x) { err = x.message; } busy = false; await load(); }
+  if (a === 'stop') { await api('stop', {}); load(); }
+  if (a === 'again') { await api('again', {}); s.job = null; code = ''; pick = null; api('look', {}); go(drive ? 'drive' : 'code'); }
+  if (a === 'quit') { api('quit', {}).catch(() => {}); clearInterval(t); m.innerHTML = '<h1>Done</h1><p class="soft">You can close this window.</p>'; window.close(); }
+});
+const t = setInterval(() => { load(); if (page === 'drive') look4(); }, 700);
+load();
+</script></html>

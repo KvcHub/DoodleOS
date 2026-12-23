@@ -1,0 +1,16 @@
+[Unit]
+Description=DoodleOS Family (screen time and app limits for children's accounts)
+After=systemd-logind.service local-fs.target
+
+[Service]
+ExecStart=/usr/lib/doodle/doodle-family
+Restart=always
+RestartSec=2
+ProtectSystem=full
+ReadWritePaths=-/etc/NetworkManager/conf.d
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=CAP_KILL CAP_SYS_PTRACE CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE CAP_CHOWN CAP_FOWNER
+
+[Install]
+WantedBy=multi-user.target

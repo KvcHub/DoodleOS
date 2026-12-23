@@ -1,0 +1,19 @@
+/* Windows with a bar at the top and their content below: Calendar, Doodle Pad, Passwords, Maps, Print & Scan. */
+body{display:flex;flex-direction:column;height:100vh;background:var(--win);overflow:hidden}
+.bar{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);flex:none}
+.bar h1{font-size:20px;white-space:nowrap}
+.btn.icon{width:34px;padding:0}.btn .ic{width:18px;height:18px}
+.btn[aria-pressed=true]{background:var(--y);color:#403A1B}
+dialog{border:1px solid var(--line);border-radius:var(--r-l);background:var(--win);color:inherit;padding:20px;width:min(480px,calc(100vw - 40px));max-height:calc(100vh - 40px);box-shadow:0 20px 60px var(--sh)}
+dialog::backdrop{background:light-dark(rgba(64,58,27,.28),rgba(0,0,0,.5))}
+dialog h2{margin-bottom:14px}
+.form{display:flex;flex-direction:column;gap:10px}.form label{display:grid;grid-template-columns:110px 1fr;align-items:center;gap:10px}.form label>span{color:var(--soft);font-size:13px}
+.form .two{display:flex;gap:8px;align-items:center}
+textarea.field{resize:vertical;min-height:60px}
+.foot{display:flex;gap:8px;align-items:center;margin-top:16px}
+.err{color:var(--danger);font-size:13px;min-height:0;margin:8px 0 0}.err:empty{display:none}
+.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;height:100%;padding:30px;color:var(--soft)}.empty h2{color:var(--ink)}.empty .ic{width:44px;height:44px;stroke-width:1.4}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--olive);color:var(--paper);padding:10px 16px;border-radius:12px;font-size:13px;z-index:50;max-width:80vw}
+input[type=checkbox].tick{width:18px;height:18px;accent-color:#403A1B;flex:none}
+label.btn{cursor:default}
+@media (max-width:860px){.bar{flex-wrap:wrap;height:auto;row-gap:8px}.bar>*{flex-shrink:0}.bar h1{white-space:nowrap}}

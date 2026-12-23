@@ -1,0 +1,2 @@
+/* The dark look for GTK 3 programs (the password question, printers, archives): GTK has it inside, but not under this name. */
+@import url("resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained-dark.css");

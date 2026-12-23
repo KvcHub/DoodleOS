@@ -6,7 +6,7 @@
 iframe{position:fixed;border:0;background:transparent}
 #bg{inset:0;width:100%;height:100%}
 #bar{top:0;left:0;width:100%;height:33px}
-#dock{bottom:0;left:0;width:100%;height:120px;pointer-events:none}
+#dock{bottom:0;left:0;width:100%;height:350px;pointer-events:none}
 #ov{inset:0;width:100%;height:100%;pointer-events:none}
 #ov.on{pointer-events:auto}
 .win{position:fixed;left:16%;top:12%;width:46%;height:52%;background:light-dark(#FBFAF4,#242110);border-radius:12px;box-shadow:0 24px 60px rgba(0,0,0,.25);color-scheme:light dark;font:13px Inter,system-ui;color:light-dark(#403A1B,#F2F1E6);overflow:hidden}
@@ -19,6 +19,7 @@ iframe{position:fixed;border:0;background:transparent}
 <div class="win" id="fakewin"><div class="t">Files<i><b></b><b></b></i></div><p>An app window (drawn by the window manager on the real system).</p></div>
 <iframe id="bar" src="surfaces/bar.html" title="top bar"></iframe>
 <iframe id="dock" src="surfaces/dock.html" title="dock"></iframe>
+<iframe id="caps" src="surfaces/captions.html" title="captions" style="left:0;bottom:90px;width:100%;height:190px;pointer-events:none"></iframe>
 <iframe id="ov" src="surfaces/overlay.html" title="overlay"></iframe>
 <script src="dev.js"></script>
 

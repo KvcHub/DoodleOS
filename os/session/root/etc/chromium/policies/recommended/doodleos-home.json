@@ -1,0 +1,8 @@
+{
+  "HomepageLocation": "file:///usr/share/doodle/start/index.html",
+  "HomepageIsNewTabPage": false,
+  "ShowHomeButton": true,
+  "RestoreOnStartup": 4,
+  "RestoreOnStartupURLs": ["file:///usr/share/doodle/start/index.html"],
+  "NewTabPageLocation": "file:///usr/share/doodle/start/index.html"
+}

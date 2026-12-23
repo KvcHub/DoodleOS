@@ -248,7 +248,7 @@ or Linux computer, without installing DoodleOS.
 **Get the code and start it.** You need [Git](https://git-scm.com) and [Python](https://www.python.org/downloads/) 3.11 or newer:
 
 ```sh
-git clone https://github.com/Kvc899/DoodleOS.git
+git clone https://github.com/KvcHub/DoodleOS.git
 cd DoodleOS
 DOODLE_DEV=1 DOODLE_HOME="$PWD/try" DOODLE_PORT=8642 python3 os/services/doodled/doodled.py
 ```
@@ -295,7 +295,7 @@ Debian 13. The [license](../LICENSE) lets you change it and share it for free. G
 | My `onclick="…"` in the HTML does nothing | DoodleOS blocks code inside HTML, for safety. Put it in `app.js`, like the buttons above |
 | `doodle.json` stops working | Every line except the last one in a `{ … }` needs a comma at the end |
 
-Still stuck? [Open an issue](https://github.com/Kvc899/DoodleOS/issues), paste your code and say what you expected. No question is too simple.
+Still stuck? [Open an issue](https://github.com/KvcHub/DoodleOS/issues), paste your code and say what you expected. No question is too simple.
 
 **To learn more:** MDN's free lessons for [HTML](https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Structuring_content),
 [CSS](https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Styling_basics) and

@@ -1,0 +1,9 @@
+[Unit]
+Description=Door to the DoodleOS fingerprint and face service
+
+[Socket]
+ListenStream=/run/doodle-bio.sock
+SocketMode=0666
+
+[Install]
+WantedBy=sockets.target

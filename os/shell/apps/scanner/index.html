@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Print & Scan</title>
+<link rel="stylesheet" href="../../ui/kit.css"><link rel="stylesheet" href="../../ui/app.css">
+<style>
+main{flex:1;overflow:auto;padding:24px;display:flex;flex-direction:column}
+.two-col{display:grid;grid-template-columns:280px 1fr;gap:20px;flex:1;min-height:0}.side{display:flex;flex-direction:column;gap:12px}.side label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--soft)}.side label .field{color:var(--ink)}.side label.sw{flex-direction:row;align-items:center;justify-content:space-between;color:var(--ink)}
+.pages{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;align-content:start;overflow:auto;background:var(--bg);border-radius:16px;padding:16px;min-height:300px}.pages.empty-box{display:block}
+.p{position:relative}.p img{width:100%;aspect-ratio:210/297;object-fit:contain;background:#fff;border-radius:8px;border:1px solid var(--line);display:block}.p .n{position:absolute;left:6px;top:6px;background:var(--olive);color:var(--paper);border-radius:99px;font-size:11px;font-weight:600;padding:1px 8px}.p .row{gap:2px;justify-content:center;margin-top:4px}.p.drag{opacity:.4}
+.step{max-width:560px;width:100%;margin:10px auto;display:flex;flex-direction:column;gap:14px}.step .big3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.step .big3 button{padding:20px 12px;border-radius:16px;border:1px solid var(--line);background:var(--raise);display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}.step .big3 button:hover{border-color:var(--ink)}.step .big3 .ic{width:30px;height:30px}.step .big3 small{color:var(--soft)}
+.step ol{margin:0;padding-left:20px;line-height:1.8}
+</style></head><body>
+<div class="bar"><div class="seg" id="tabs" role="group"><button data-v="scan">Scan</button><button data-v="printer">Printers</button></div><span class="grow"></span><span class="muted small" id="state"></span></div>
+<main id="main"></main><script type="module" src="scanner.js"></script>
+</body></html>

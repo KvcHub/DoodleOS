@@ -67,9 +67,32 @@ impl Peer {
         Some(b.split(|c| *c == 0).filter(|a| !a.is_empty()).map(|a| String::from_utf8_lossy(a).into_owned()).collect())
     }
 
-    /// A file inside the process's own root (a Flatpak app sees its sandbox there).
+    /// Safely reads a small regular file (<= 64 KiB) inside the process's root without following symlinks or blocking on FIFOs.
     pub fn root_file(&self, rel: &str) -> Option<String> {
-        fs::read_to_string(format!("/proc/{}/root/{}", self.pid, rel)).ok()
+        use std::ffi::CString;
+        use std::io::Read;
+        use std::os::unix::ffi::OsStrExt;
+        let p = PathBuf::from(format!("/proc/{}/root/{}", self.pid, rel.trim_start_matches('/')));
+        let c = CString::new(p.as_os_str().as_bytes()).ok()?;
+        let fd = unsafe { libc::open(c.as_ptr(), libc::O_RDONLY | libc::O_NONBLOCK | libc::O_NOFOLLOW | libc::O_CLOEXEC) };
+        if fd < 0 {
+            return None;
+        }
+        let f = unsafe { fs::File::from_raw_fd(fd) };
+        let mut st: libc::stat = unsafe { std::mem::zeroed() };
+        if unsafe { libc::fstat(f.as_raw_fd(), &mut st) } != 0 {
+            return None;
+        }
+        if (st.st_mode & libc::S_IFMT) != libc::S_IFREG || st.st_size < 0 || st.st_size > 65536 {
+            return None;
+        }
+        let mut s = String::new();
+        f.take(65536).read_to_string(&mut s).ok()?;
+        Some(s)
+    }
+
+    pub fn cgroup(&self) -> Option<String> {
+        fs::read_to_string(format!("/proc/{}/cgroup", self.pid)).ok()
     }
 }
 
@@ -88,7 +111,11 @@ fn identify_unchecked(p: &Peer) -> Option<(String, String)> {
     if let Some(info) = p.root_file(".flatpak-info") {
         if let Some(id) = info.lines().find_map(|l| l.strip_prefix("name=")) {
             let id = id.trim().to_string();
-            if valid_id(&id) {
+            let esc_id = id.replace('-', "\\x2d");
+            let cg_ok = p.cgroup().map(|c| {
+                c.contains(&format!("app-flatpak-{id}-")) || c.contains(&format!("app-flatpak-{esc_id}-"))
+            }).unwrap_or(false);
+            if valid_id(&id) && cg_ok {
                 let short = id.rsplit('.').next().unwrap_or(&id).to_string();
                 return Some((format!("flatpak:{id}"), short));
             }
@@ -105,7 +132,7 @@ fn identify_unchecked(p: &Peer) -> Option<(String, String)> {
 /// A DoodleOS SDK app's host: python3 /usr/bin/doodle-run --host <id> [--dev <folder>] -- …
 pub fn doodle_app(exe: &Path, argv: &[String]) -> Option<(String, String)> {
     let base = exe.file_name()?.to_string_lossy();
-    if !base.starts_with("python3") || argv.len() < 4 || argv[2] != "--host" {
+    if exe.parent() != Some(Path::new("/usr/bin")) || !base.starts_with("python3") || argv.len() < 4 || argv[2] != "--host" {
         return None;
     }
     let allowed: Vec<String> = std::iter::once("/usr/bin/doodle-run".to_string())
@@ -155,5 +182,6 @@ mod tests {
                    Some(("doodle-dev:com.example.Notes".into(), "Notes".into())));
         assert_eq!(doodle_app(exe, &a(&["python3", "/tmp/doodle-run", "--host", "com.example.Notes"])), None);
         assert_eq!(doodle_app(Path::new("/usr/bin/bash"), &a(&["bash", "/usr/bin/doodle-run", "--host", "com.example.Notes"])), None);
+        assert_eq!(doodle_app(Path::new("/tmp/python3"), &a(&["python3", "/usr/bin/doodle-run", "--host", "com.example.Notes", "--"])), None);
     }
 }

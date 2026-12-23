@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=PDF Editor
+Comment=Sign PDFs, highlight, write on them, fill in forms, and join or sort their pages
+Exec=doodle-app pdf %f
+Icon=doodle-pdf
+Categories=Office;
+Keywords=pdf;sign;signature;highlight;form;fill;merge;join;pages;rotate;annotate;
+MimeType=application/pdf;
+StartupWMClass=org.doodleos.Pdf
+StartupNotify=true

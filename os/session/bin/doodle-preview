@@ -124,6 +124,11 @@ class Look(Adw.Application):
             return app.launch([f], None) and None
         subprocess.Popen(["doodle-open" if os.path.exists("/usr/bin/doodle-open") else "xdg-open", f.get_path() or f.get_uri()], start_new_session=True)
 
+    def change(self, *_):
+        p = self.file.get_path()
+        self.close()
+        subprocess.Popen(["doodle-app", "pdf", p], start_new_session=True)
+
     def show(self, f):
         self.stop()
         self.file = f
@@ -147,6 +152,9 @@ class Look(Adw.Application):
             b = Gtk.Button(label="Open", css_classes=["open"], valign=Gtk.Align.CENTER)
             b.connect("clicked", self.open)
             foot.append(t)
+            self.edit = Gtk.Button(label="Edit", tooltip_text="Sign, highlight, fill in, sort pages", css_classes=["pill"], valign=Gtk.Align.CENTER)
+            self.edit.connect("clicked", self.change)
+            foot.append(self.edit)
             foot.append(b)
             self.button = b
             handle = Gtk.WindowHandle(child=foot)      # drag it by the bottom
@@ -165,6 +173,7 @@ class Look(Adw.Application):
         self.code = bool(path and CODE.search(path))     # a script opens to be read, not to be run
         app = Gio.AppInfo.get_default_for_type("text/plain" if self.code else kind, False)
         self.app = app if self.code else None
+        self.edit.set_visible(kind == "application/pdf" and bool(path))
         self.button.set_label(f"Open with {app.get_name()}" if app and len(app.get_name()) < 24 else "Open")
         w, h = 720, 560
         try:

@@ -28,8 +28,7 @@ PAGES = [     # the documentation: (group, [(address, Markdown file in docs/, na
 ]
 ADDRESS = {file: "/docs/" + name for _, pages in PAGES for name, file, _ in pages}
 LABEL = {"sh": "Terminal", "powershell": "PowerShell", "html": "HTML", "css": "CSS", "js": "JavaScript", "json": "JSON", "python": "Python", "ini": ".desktop file"}
-COPY = ('<button class="copy" aria-label="Copy the code"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/>'
-        '<path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button>')
+COPY = ('<button class="copy" aria-label="Copy the code"><svg class="hd" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.2 9.1q5.93-.79 11.7 0 .41 5.88 0 11.8-6.19 .58-11.7 0-.3-5.64 0-11.8zM5.2 15.1q-1.96-.06-2-2.1-.01-4 .1-8.2 .15-1.83 2-1.8 4.14-.35 8 .1 1.83 .19 1.8 2"/></svg></button>')
 ITEM = re.compile(r"(\d+\. +|[*-] )")
 
 
@@ -77,7 +76,7 @@ class Page:
         s = re.sub(r"</?kbd>", lambda m: keep(m[0]), s)
         s = re.sub(r"<(https?://[^>]+)>", lambda m: a(m[1], m[1]), s)
         s = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", lambda m: a(m[1], m[2]), s)
-        s = re.sub(r"(?<![\w\"'])https?://[^\s<>\0)]*[^\s<>\0).,:;]", lambda m: a(m[0], m[0]), s)
+        s = re.sub(r"(?<![\w\"'\0])https?://[^\s<>\0)]*[^\s<>\0).,:;]", lambda m: a(m[0], m[0]), s)
         s = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", html.escape(s, quote=False))
         s = re.sub(r"(?<!\w)\*(?=\S)([^*]+?)(?<=\S)\*(?!\w)", r"<i>\1</i>", s)
         return re.sub("\0(\\d+)\0", lambda m: kept[int(m[1])], s)

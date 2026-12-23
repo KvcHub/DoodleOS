@@ -1,0 +1,11 @@
+// Who may join the cloud's rooms (Phone, Remote Help, Doodle Drop), and searching the App Store. Only against a local copy, like cloud_attack.mjs
+import http from 'node:http';let n=0,bad=0;const ok=(t,v,x='')=>{n++;if(!v)bad++;console.log(v?'ok  ':'FAIL',t,v?'':JSON.stringify(x).slice(0,300))};
+const up=(p,o)=>new Promise(r=>{const q=http.request({host:'127.0.0.1',port:8794,path:'/v1'+p,headers:{Upgrade:'websocket',Connection:'Upgrade','Sec-WebSocket-Key':'dGhlIHNhbXBsZSBub25jZQ==','Sec-WebSocket-Version':'13',...(o?{Origin:o}:{})}});q.on('upgrade',(m,s)=>{s.destroy();r(101)});q.on('response',m=>{m.resume();r(m.statusCode)});q.on('error',e=>r(e.code));q.end()});
+const id=[...crypto.getRandomValues(new Uint8Array(16))].map(x=>x.toString(16).padStart(2,'0')).join(''),six=()=>String(100000+Math.floor(Math.random()*899999));
+for(const o of['https://evil.example','null','https://doodleos.kvchub.com.evil.example','http://doodleos.kvchub.com','file://','garbage','https://127.0.0.1.evil.example']){
+ let s=await up(`/phone/${id}?role=phone`,o);ok('phone line from '+o,s===403,s);s=await up(`/help/${six()}?role=viewer`,o);ok('help from '+o,s===403,s);s=await up(`/drop/${six()}?role=receiver`,o);ok('drop from '+o,s===403,s)}
+let s=await up(`/phone/${id}?role=phone`,'https://doodleos.kvchub.com');ok('the real phone page may (nobody waiting)',s===404,s);s=await up(`/phone/${id}?role=admin`);ok('made-up role',s===400,s);s=await up(`/help/${six()}?role=viewer`);ok('help without a host',s===404,s);
+const q=async u=>{const r=await fetch('http://127.0.0.1:8794/v1/store'+u);return[r.status,await r.json()]};const all=(await q(''))[1].apps;console.log('     apps in the test store:',all.length);
+for(const u of['?q='+encodeURIComponent('برنامج لتحرير الصور والفيديو مجانا على الكمبيوتر'),'?q='+encodeURIComponent('最好的照片编辑软件免费下载中文版本最新'.repeat(2)),'?q='+encodeURIComponent('application pour modifier des photos gratuitement en ligne')]){const r=await q(u);ok('a long search in another language',r[0]===200,r)}
+if(all[0]){const w=all[0].name||all[0].id;for(const v of[w,w.toUpperCase(),w.slice(1,4),all[0].id]){const r=await q('?q='+encodeURIComponent(v));ok('finds '+v,r[1].apps?.some(a=>a.id===all[0].id),r)}const r=await q('?q=zzzzqqq');ok('and nothing for nonsense',r[1].apps.length===0,r)}
+console.log(`${n} checks, ${bad} failed`);process.exit(bad?1:0)

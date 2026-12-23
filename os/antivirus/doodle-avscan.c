@@ -42,17 +42,28 @@ static void fail(const char *what, cl_error_t e) {
     exit(2);
 }
 
-/* Removes whatever libclamav left in the scratch folder (it extracts archives there). */
-static void tidy(void) {
-    /* libclamav cleans up after itself; this is the backstop for a scan it gave up on (one level deep) */
-    DIR *d = opendir(scratch);
-    if (!d) return;
+/* Removes whatever libclamav left in the scratch folder (it extracts archives there, including nested ones). */
+static void tidy_fd(int dfd, int depth) {
+    DIR *d = fdopendir(dfd);
+    if (!d) {
+        close(dfd);
+        return;
+    }
     struct dirent *e;
     while ((e = readdir(d))) {
         if (e->d_name[0] == '.' && (!e->d_name[1] || (e->d_name[1] == '.' && !e->d_name[2]))) continue;
-        if (unlinkat(dirfd(d), e->d_name, 0) && errno == EISDIR) unlinkat(dirfd(d), e->d_name, AT_REMOVEDIR);
+        if (unlinkat(dirfd(d), e->d_name, 0) != 0 && (errno == EISDIR || errno == EPERM) && depth < 24) {
+            int sub = openat(dirfd(d), e->d_name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+            if (sub >= 0) tidy_fd(sub, depth + 1);
+            unlinkat(dirfd(d), e->d_name, AT_REMOVEDIR);
+        }
     }
     closedir(d);
+}
+
+static void tidy(void) {
+    int fd = open(scratch, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (fd >= 0) tidy_fd(fd, 0);
 }
 
 int main(void) {
@@ -83,8 +94,13 @@ int main(void) {
     e = cl_engine_compile(engine);
     if (e != CL_SUCCESS) fail("compile", e);
 
-    /* Signatures are in memory: from here on nothing but reading files and answering. */
-    doodle_lockdown(scratch, 0);
+    /* Signatures are in memory: from here on nothing but reading files and answering. Without the cage it doesn't
+     * open a single file: Doodle Antivirus then shows this engine as off rather than run it unprotected. */
+    if (doodle_lockdown(scratch, 0) != 0) {
+        printf("{\"ready\":false,\"error\":\"couldn't lock itself down (seccomp), so it won't open files\"}\n");
+        fflush(stdout);
+        return 2;
+    }
 
     int err = 0;
     long long dbv = (long long)cl_engine_get_num(engine, CL_ENGINE_DB_VERSION, &err);

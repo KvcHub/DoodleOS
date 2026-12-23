@@ -19,7 +19,7 @@ case ${1:-} in
   *) echo "publish-updates: unknown option: $1 (nothing was published; see --help)" >&2; exit 1 ;;
 esac
 OS=$(cd "$(dirname "$0")/.." && pwd)
-. "$OS/packaging/release.conf"
+. "${DOODLE_RELEASE_CONF:-$OS/packaging/release.conf}"
 KEYDIR=${DOODLE_RELEASE_KEYS:-$HOME/.config/doodleos-release}
 PUB=${DOODLE_RELEASE_PUB:-$OS/packaging/doodleos-archive-keyring.asc}
 VM=${DOODLE_BUILD_VM:-doodle-build}
@@ -70,7 +70,7 @@ for a in amd64 arm64; do
   f=dists/doodleos/main/binary-$a/Packages
   curl -fsS -m 60 "${UPDATES_URL%/}/$f" -o "$ONLINE/$a" 2>/dev/null || curl -fsS -m 60 --doh-url https://1.1.1.1/dns-query "${UPDATES_URL%/}/$f" -o "$ONLINE/$a" ||
     { [ -n "$LOCAL" ] && { echo "note: couldn't compare with what's online" >&2; continue; }; die "couldn't see what's online at $UPDATES_URL; nothing was uploaded."; }
-  for p in doodleos-desktop doodleos-core doodleos-llama; do
+  for p in doodleos-desktop doodleos-core doodleos-llama doodleos-whisper doodleos-labwc; do
     ver() { awk -v p="$p" '$1 == "Package:" { on = ($2 == p) } on && $1 == "Version:" { print $2; exit }' "$1"; }
     old=$(ver "$ONLINE/$a") new=$(ver "$DEST/$f")
     [ -z "$old" ] || limactl shell "$VM" dpkg --compare-versions "$new" ge "$old" || die "$p ($a) is $new, older than $old online: build it again. Nothing was uploaded."
@@ -80,6 +80,9 @@ done
 if [ -n "$LOCAL" ]; then
   echo "Signed update source in $DEST (not uploaded)."
   exit 0
+fi
+if [ "$(date -u +%Y%m%d%H%M)" -lt 202612232100 ]; then
+  die "the 2.0 update is staged on the update source until 2026-12-23 21:00 UTC; uploading now would remove it. Use website/launch/stage.sh."
 fi
 # Static files only (no code runs): Cloudflare serves them on UPDATES_URL's host, which it sets up by itself.
 HOST=$(printf '%s' "$UPDATES_URL" | sed -E 's#^https://##; s#/.*$##')

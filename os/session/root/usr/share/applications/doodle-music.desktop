@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Music
+Exec=doodle-app music
+Icon=doodle-music
+StartupWMClass=org.doodleos.Music
+Keywords=music;songs;player;audio;recorder;voice memo;record;
+Categories=AudioVideo;Audio;Player;

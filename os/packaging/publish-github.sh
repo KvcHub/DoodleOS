@@ -4,10 +4,13 @@
 #   packaging/publish-github.sh source         the source code, as one commit (what publish-source.sh picks and checks)
 #   packaging/publish-github.sh downloads DIR  the ISOs and .sha256 files in DIR and the no-USB scripts, as release v$RELEASE
 #
+# For a timed launch: DOODLE_STAGE_REF=refs/staging/2.0 pushes the source there instead of main, DOODLE_DRAFT=1 keeps the
+# release a hidden draft, DOODLE_RELEASE_NOTES=FILE uses those notes. website/launch/stage.sh sets all three.
+#
 # Needs ~/.config/doodleos-github/token: a fine-grained token for that one repository, with Contents: Read and write.
 set -eu
 OS=$(cd "$(dirname "$0")/.." && pwd)
-. "$OS/packaging/release.conf"
+. "${DOODLE_RELEASE_CONF:-$OS/packaging/release.conf}"
 die() { echo "publish-github: $*" >&2; exit 1; }
 gh() { python3 "$OS/packaging/github-release.py" "$@"; }
 [ -n "${GITHUB_REPO:-}" ] || die "set GITHUB_REPO in packaging/release.conf first."
@@ -48,8 +51,13 @@ PY
   git add -A
   if git diff --cached --quiet 2>/dev/null && git rev-parse -q --verify HEAD >/dev/null; then echo "The source on GitHub is up to date."; OK=1; exit 0; fi
   git commit -q -m "${MESSAGE:-DoodleOS $VERSION}"
-  git push -q origin HEAD:refs/heads/main
-  echo "Published: https://github.com/$GITHUB_REPO" ;;
+  if [ -n "${DOODLE_STAGE_REF:-}" ]; then              # hidden: main moves to it at the launch (website/launch/publisher)
+    git push -q -f origin "HEAD:$DOODLE_STAGE_REF"
+    echo "Staged at $DOODLE_STAGE_REF: $(git rev-parse HEAD) (on top of main $(git rev-parse HEAD~1 2>/dev/null || echo -))"
+  else
+    git push -q origin HEAD:refs/heads/main
+    echo "Published: https://github.com/$GITHUB_REPO"
+  fi ;;
 downloads)
   DIR=$(cd "${2:?folder with the ISOs}" && pwd)
   set --
@@ -60,6 +68,11 @@ downloads)
     (cd "$DIR" && shasum -a 256 -c "$iso.sha256" >/dev/null) || die "$iso doesn't match $iso.sha256"
     set -- "$@" "$DIR/$iso" "$DIR/$iso.sha256"
   done
+  if [ -n "${DOODLE_RELEASE_NOTES:-}" ]; then          # notes written for this release, e.g. packaging/release-notes-2.0.md
+    sed -e "s|%%RELEASE%%|$RELEASE|g" -e "s|%%SITE%%|${SITE_URL%/}|g" -e "s|%%SWITCH%%|${SWITCH_URL%/}|g" \
+        -e "s|%%REPO%%|https://github.com/$GITHUB_REPO|g" "$DOODLE_RELEASE_NOTES" > "$W/notes.md"
+    ! grep -n '%%[A-Z_]*%%' "$W/notes.md" >&2 || die "a placeholder in $DOODLE_RELEASE_NOTES wasn't filled in"
+  else
   cat > "$W/notes.md" <<EOF
 DoodleOS is a friendly desktop operating system built on Debian 13. [Website and install guide](${SITE_URL%/}/)
 
@@ -72,6 +85,7 @@ It needs a UEFI computer with 4 GB of memory and 32 GB of disk space. Once insta
 To check a download, compare it with its \`.sha256\` file (\`Get-FileHash\` on Windows, \`shasum -a 256\` on a Mac, \`sha256sum\` on Linux).
 The "Source code" files that GitHub adds below hold DoodleOS's own source. Debian's is at [sources.debian.org](https://sources.debian.org).
 EOF
+  fi
   gh release "$GITHUB_REPO" "v$RELEASE" "DoodleOS $RELEASE" "$W/notes.md" "$@" "$OS/install/from-windows.ps1" "$OS/install/from-linux.sh" ;;
 -h|--help|'') sed -n '2,/^set -eu/{/^#/s/^# \{0,1\}//p;}' "$0" ;;
 *) die "unknown command: $1 (see --help)" ;;

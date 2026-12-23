@@ -1,0 +1,525 @@
+#!/usr/bin/python3 -I
+"""DoodleOS remembers: every hour how the computer was, so it can go back, and older versions of every file.
+
+A btrfs snapshot takes a moment and no space until something changes. There are two kinds:
+  /.snapshots/auto-TIME        the system (@): programs, updates, system settings
+  /.snapshots/home/TIME        everybody's files (@home), readable only for who could read them before
+TIME is in seconds since 1970, so changing the clock to summer time doesn't confuse anything.
+
+  hour                         (a timer) keeps both and lets old ones go: hourly for a day, daily for two weeks, weekly
+                               for two months. Less when the disk gets full.
+  go-back TIME USER yes|no     (doodle-admin) the system goes back at the next start; with "yes" this person's settings
+                               too. Files stay as they are. How everything was before is kept, so this can be undone.
+  boot                         (before the login screen) the part of going back that nobody may be logged in for
+  forget USER                  (doodle-admin, paths on stdin, one a line, inside their home) older versions are gone for good
+  clear                        (doodle-admin) all older versions of files
+  set on|off                   (doodle-admin)
+  reset keep|erase|cancel USER (doodle-admin, Settings › Reset) DoodleOS as it was new, at the next start. "keep": apps people
+                               added and all settings go, files and accounts stay, and a restore point comes first so it can
+                               be undone. "erase": everything goes; only USER's account stays, empty, with its password.
+  reset-boot                   (before the login screen) the reset itself"""
+import fcntl
+import json
+import os
+import pwd
+import re
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+SNAPS = Path(os.environ.get("DOODLE_SNAPS", "/.snapshots"))
+HOMES = SNAPS / "home"
+CONF = Path("/etc/doodleos/keeper.json")
+PLAN, DONE = HOMES / "plan.json", HOMES / "done.json"
+HOUR, DAY = 3600, 86400
+# Browsers keep what people did there, not how they like things; an hour of it shouldn't be lost
+NOT_SETTINGS = {"chromium", "google-chrome", "BraveSoftware", "microsoft-edge", "vivaldi", "opera", "mozilla", "libreoffice"}
+
+def run(*a, check=True):
+    r = subprocess.run(a, capture_output=True, text=True, check=False)
+    if check and r.returncode:
+        sys.exit(f"{a[0]}: {(r.stderr or r.stdout).strip()[-300:]}")
+    return r.stdout
+
+def works():
+    """Only on disks the DoodleOS installer laid out, not on the USB stick."""
+    return run("findmnt", "-no", "FSROOT", "/", check=False).strip() == "/@" and run("findmnt", "-no", "FSROOT", "/home", check=False).strip() == "/@home" and os.path.ismount(SNAPS)
+
+def on():
+    try:
+        return bool(json.loads(CONF.read_text()).get("on", True))
+    except (OSError, ValueError):
+        return True
+
+def systems():
+    return sorted(int(p.name[5:]) for p in SNAPS.glob("auto-*") if p.name[5:].isdigit())
+
+def homes():
+    return sorted(int(p.name) for p in HOMES.glob("*") if p.name.isdigit()) if HOMES.is_dir() else []
+
+def keep(times, now, days, weeks=0):
+    """Which ones stay: each of the last day, then the last of every day, then the last of every week."""
+    out = {t for t in times if now - t < DAY or t > now}
+    for size, n in ((DAY, days), (7 * DAY, weeks)):
+        box = {}
+        for t in times:
+            if now - t < n * size:
+                box[t // size] = max(t, box.get(t // size, 0))   # fixed days, not "24 hours ago": those would slide along and nothing would get old
+        out |= set(box.values())
+    return out
+
+def room():
+    s = os.statvfs(SNAPS)
+    return s.f_bavail * s.f_frsize, s.f_blocks * s.f_frsize
+
+def gone(p):
+    run("btrfs", "subvolume", "delete", str(p), check=False)
+    Path(str(p) + ".boot.tar").unlink(missing_ok=True)
+
+def boot_stamp():
+    """Changes when anything in a separate /boot does (a new kernel)."""
+    return [[str(f), f.stat().st_size, int(f.stat().st_mtime)] for f in sorted(Path("/boot").rglob("*")) if f.is_file() and "efi" not in f.parts] if os.path.ismount("/boot") else None
+
+def installing():
+    """Something is being installed right now: half an update is nothing to go back to."""
+    try:
+        with open("/var/lib/dpkg/lock-frontend", "r+") as f:
+            fcntl.lockf(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return True
+    except OSError:
+        pass
+    return False
+
+def take(now=None):
+    """One of each. Returns the time they're called."""
+    now, busy = int(now or time.time()), installing()
+    HOMES.mkdir(exist_ok=True)
+    os.chmod(HOMES, 0o755)
+    s = SNAPS / f"auto-{now}"
+    if not s.exists() and not busy:
+        run("btrfs", "subvolume", "snapshot", "-r", "/", str(s))
+        st = boot_stamp()
+        if st is not None:                                       # encrypted computers: /boot isn't part of it, so its kernels lie next to it
+            tar, note = Path(f"{s}.boot.tar"), SNAPS / "boot-stamp.json"
+            try:
+                old = json.loads(note.read_text())
+            except (OSError, ValueError):
+                old = {}
+            if old.get("is") == st and Path(old.get("tar", "/nothing")).exists():
+                os.link(old["tar"], tar)                         # nothing new: the same file once more, for free
+            else:
+                run("tar", "--one-file-system", "--exclude=./efi", "--exclude=./lost+found", "-C", "/boot", "-cf", str(tar), ".")
+                os.chmod(tar, 0o600)
+            note.write_text(json.dumps({"is": st, "tar": str(tar)}))
+    if not (HOMES / str(now)).exists():
+        run("btrfs", "subvolume", "snapshot", "-r", "/home", str(HOMES / str(now)))
+    return now
+
+def tidy(now=None):
+    now = int(now or time.time())
+    s, h = systems(), homes()
+    for t in set(s) - keep(s, now, 7):
+        gone(SNAPS / f"auto-{t}")
+    for t in set(h) - keep(h, now, 14, 9):
+        gone(HOMES / str(t))
+    free, size = room()
+    if free < min(size * .12, 20 << 30):                         # the disk fills up: the oldest go first, a few every hour
+        n = 8 if free < size * .04 else 3
+        all_ = sorted([(t, SNAPS / f"auto-{t}") for t in systems()[:-1]] + [(t, HOMES / str(t)) for t in homes()[:-1]])
+        for _, p in all_[:n]:
+            gone(p)
+
+def hour():
+    if not works():
+        return
+    run("mount", "-o", "remount,bind,nosuid,nodev", str(SNAPS), check=False)      # old programs with a hole in them can't be used from there
+    if on():
+        free, size = room()
+        if free > size * .03:
+            take()
+    tidy()
+
+# ---------------------------------------------------------------- going back
+def go_back(t, user, settings):
+    if not works():
+        sys.exit("Going back needs the disk layout the DoodleOS installer makes.")
+    if not (SNAPS / f"auto-{t}").is_dir():
+        sys.exit("That moment is gone.")
+    p = pwd.getpwnam(user)
+    if installing():
+        sys.exit("Something is being installed. Wait until it's done, then try again.")
+    was = take()                                                 # how it is now, to undo this
+    h = [x for x in homes() if x != was]
+    at = min(h, key=lambda x: abs(x - t)) if h else None
+    PLAN.write_text(json.dumps({"to": t, "was": was, "user": user, "uid": p.pw_uid, "home": at if settings and at and abs(at - t) < 2 * HOUR else None, "at": int(time.time())}))
+    os.chmod(PLAN, 0o600)
+    run("/usr/lib/doodle/doodle-admin", "rollback", f"auto-{t}")
+    print("restart")
+
+def parts(home):
+    """What counts as settings in a home folder."""
+    c = home / ".config"
+    for f in sorted(c.iterdir()) if c.is_dir() and not c.is_symlink() else []:
+        if f.name == "doodle":
+            yield Path(".config/doodle/settings.json")           # its other files are pairings and keys
+        elif f.name not in NOT_SETTINGS:
+            yield Path(".config") / f.name
+    for x in (".local/share/flatpak", ".local/share/applications", ".local/share/icons", ".local/share/fonts", ".bashrc", ".profile", ".zshrc"):
+        yield Path(x)
+
+def real(root, rel):
+    """No part of the way may be a link: this runs as root in a folder somebody else owns."""
+    p = root
+    for x in rel.parts[:-1]:
+        p = p / x
+        if p.is_symlink() or (p.exists() and not p.is_dir()):
+            return False
+    return True
+
+def settings_back(old, home, uid, gid):
+    """Puts the settings from an older version of a home folder into the one of now."""
+    n = 0
+    todo = {p for p in parts(old)} | {p for p in parts(home)}
+    for rel in sorted(todo):
+        a, b = old / rel, home / rel
+        if not real(old, rel) or not real(home, rel):
+            continue
+        tmp = b.with_name(b.name + ".doodle-old")
+        try:
+            if os.path.lexists(b):
+                os.rename(b, tmp)
+            if os.path.lexists(a):
+                if not b.parent.exists():
+                    b.parent.mkdir(parents=True)
+                    os.chown(b.parent, uid, gid)
+                run("cp", "-a", "--reflink=auto", "--", str(a), str(b))
+            n += 1
+            if tmp.is_dir() and not tmp.is_symlink():
+                shutil.rmtree(tmp, ignore_errors=True)
+            elif os.path.lexists(tmp):
+                tmp.unlink()
+        except (OSError, SystemExit):
+            if os.path.lexists(tmp):                             # didn't work: as it was
+                if b.is_dir() and not b.is_symlink():
+                    shutil.rmtree(b, ignore_errors=True)
+                elif os.path.lexists(b):
+                    b.unlink()
+                os.rename(tmp, b)
+    return n
+
+def boot():
+    if not works():
+        return
+    run("mount", "-o", "remount,bind,nosuid,nodev", str(SNAPS), check=False)
+    try:
+        q = json.loads(PLAN.read_text())
+    except (OSError, ValueError):
+        return
+    PLAN.unlink(missing_ok=True)
+    try:
+        undone = Path("/var/lib/doodle/undone").read_text().strip()
+    except OSError:
+        undone = ""
+    if undone != f"auto-{q['to']}":                              # the system didn't go back after all, so the settings don't either
+        return
+    if q["home"]:
+        try:
+            p = pwd.getpwnam(q["user"])
+        except KeyError:                                         # the account is newer than the moment it went back to
+            return
+        old = HOMES / str(q["home"]) / os.path.relpath(p.pw_dir, "/home")
+        if p.pw_uid == q["uid"] and old.is_dir() and p.pw_dir.startswith("/home/") and not Path(p.pw_dir).is_symlink():
+            settings_back(old, Path(p.pw_dir), p.pw_uid, p.pw_gid)
+    DONE.write_text(json.dumps({"to": q["to"], "was": q["was"], "user": q["user"], "settings": bool(q["home"]), "at": int(time.time())}))
+    os.chmod(DONE, 0o644)
+
+# ---------------------------------------------------------------- forgetting
+def _rmtree_fd(dfd):
+    """Recursively deletes everything inside open directory fd without ever following symlinks."""
+    with os.scandir(dfd) as it:
+        for entry in it:
+            if entry.is_dir(follow_symlinks=False):
+                sub = os.open(entry.name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=dfd)
+                try:
+                    _rmtree_fd(sub)
+                finally:
+                    os.close(sub)
+                os.rmdir(entry.name, dir_fd=dfd)
+            else:
+                os.unlink(entry.name, dir_fd=dfd)
+
+def _forget_rel_safe(root_dir, rel):
+    """Walks rel from root_dir using O_DIRECTORY | O_NOFOLLOW descriptors so user-owned symlinks cannot redirect root."""
+    dfd = os.open(str(root_dir), os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        for part in rel.parts[:-1]:
+            nxt = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=dfd)
+            os.close(dfd)
+            dfd = nxt
+        leaf = rel.parts[-1]
+        st = os.lstat(leaf, dir_fd=dfd)
+        import stat as _stat
+        if _stat.S_ISDIR(st.st_mode):
+            sub = os.open(leaf, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=dfd)
+            try:
+                _rmtree_fd(sub)
+            finally:
+                os.close(sub)
+            os.rmdir(leaf, dir_fd=dfd)
+        else:
+            os.unlink(leaf, dir_fd=dfd)
+    except OSError:
+        pass
+    finally:
+        os.close(dfd)
+
+def forget(user, paths):
+    p = pwd.getpwnam(user)
+    rels = []
+    for x in paths:
+        x = os.path.normpath(x)
+        if not x.startswith(p.pw_dir + "/") or not p.pw_dir.startswith("/home/"):
+            sys.exit("Only files in your own folder.")
+        rels.append(Path(os.path.relpath(x, "/home")))
+    for t in homes():
+        s = HOMES / str(t)
+        hit = [r for r in rels if real(s, r) and os.path.lexists(s / r)]
+        if not hit:
+            continue
+        run("btrfs", "property", "set", "-f", str(s), "ro", "false")
+        try:
+            for r in hit:
+                _forget_rel_safe(s, r)
+        finally:
+            run("btrfs", "property", "set", str(s), "ro", "true", check=False)
+
+# ---------------------------------------------------------------- reset (Settings › Reset)
+RESET = Path("/var/lib/doodle/reset.json")                     # what was asked for; done before the login screen
+RESET_DONE = Path("/var/lib/doodle/reset-done.json")             # what was done, for the note after logging in
+RESET_LOG = Path("/var/log/doodle-reset.log")
+INSTALLED = SNAPS / "installed"                                  # the installer's snapshot: how the computer was when it was new
+# Never removed, even when somebody installed them by hand: the computer needs them to start, show a picture or reach a network.
+KEEP_PKG = re.compile(r"^(doodle|linux-|grub|shim|efibootmgr|firmware-|intel-microcode|amd64-microcode|nvidia|broadcom|bcmwl|mesa|xserver|libgl|"
+                      r"cryptsetup|btrfs|lvm2|systemd|udev|plymouth|network-manager|wpasupplicant|iwd|sudo|polkit|apt|dpkg|libc6|base-|init|bash|coreutils)|-dkms$")
+# What else belongs to apps, next to what Go Back calls settings (parts()): flatpak apps' own data, .doodle apps and caches
+APP_PARTS = (".var/app", ".cache", ".local/share/doodle/apps", ".local/share/doodle/app-data", ".local/share/doodle/apps.json",
+             ".config/doodle/app-permissions.json")
+
+def people():
+    """Everybody with an account of their own (not Guest and Kiosk: Settings made those, and they forget by themselves)."""
+    out = []
+    for p in pwd.getpwall():
+        if 1000 <= p.pw_uid < 60000 and p.pw_dir.startswith("/home/") and os.path.isdir(p.pw_dir) and not os.path.islink(p.pw_dir) \
+           and not Path(f"/etc/doodleos/{p.pw_name}.account").exists():
+            out.append(p)
+    return out
+
+def reset(mode, user):
+    if mode == "cancel":
+        RESET.unlink(missing_ok=True)
+        return
+    if not works():
+        sys.exit("Resetting needs a DoodleOS that was installed with its own installer. On the USB stick nothing is kept anyway.")
+    if installing():
+        sys.exit("Something is being installed. Wait until it's done, then try again.")
+    p = pwd.getpwnam(user)
+    was = take() if mode == "keep" else None                     # so that keeping the files can be undone in Go Back
+    RESET.parent.mkdir(parents=True, exist_ok=True)
+    RESET.write_text(json.dumps({"mode": mode, "user": user, "uid": p.pw_uid, "was": was, "at": int(time.time())}))
+    os.chmod(RESET, 0o644)                                       # Settings shows that a reset is waiting for the restart
+    print("restart")
+
+def _out(*a):
+    try:
+        return subprocess.run(a, capture_output=True, text=True, check=False, timeout=1800).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+def _pkgs(root):
+    """The packages installed in a system (root = / or a snapshot of it)."""
+    out, name = set(), ""
+    try:
+        with open(Path(root) / "var/lib/dpkg/status", encoding="utf-8", errors="replace") as f:
+            for l in f:
+                if l.startswith("Package: "):
+                    name = l[9:].strip()
+                elif l.startswith("Status: ") and l.strip().endswith("ok installed") and name:
+                    out.add(name)
+    except OSError:
+        return None
+    return out
+
+def _wipe(home, rel):
+    if real(home, rel) and os.path.lexists(home / rel):
+        _forget_rel_safe(home, rel)
+
+def _skel(home, uid, gid, everything=False):
+    """What a new account starts with: the shell's files, or all of /etc/skel for an empty home."""
+    for f in Path("/etc/skel").iterdir() if Path("/etc/skel").is_dir() else []:
+        if not everything and f.name not in (".bashrc", ".profile", ".bash_logout"):
+            continue
+        t = home / f.name
+        if os.path.lexists(t):
+            continue
+        run("cp", "-a", "--", str(f), str(t), check=False)
+        run("chown", "-R", "-h", f"{uid}:{gid}", "--", str(t), check=False)
+
+def reset_apps(note):
+    """Removes the apps people added: from the App Store (Flathub and .doodle), and programs installed by hand. Returns their names."""
+    names = []
+    base = {d.name for d in (INSTALLED / "var/lib/flatpak/app").iterdir()} if (INSTALLED / "var/lib/flatpak/app").is_dir() else set()
+    flat = [l.split("\t") for l in _out("flatpak", "list", "--system", "--app", "--columns=application,name").splitlines() if "\t" in l]
+    extra = [a for a, _ in flat if a not in base]
+    if extra:
+        _out("flatpak", "uninstall", "--system", "-y", "--noninteractive", *extra)
+        names += [n or a for a, n in flat if a in extra]
+        note(f"flatpak: {' '.join(extra)}")
+    for p in people():                                           # everybody's own App Store apps
+        flat = [l.split("\t") for l in _out("runuser", "-u", p.pw_name, "--", "flatpak", "list", "--user", "--app", "--columns=application,name").splitlines() if "\t" in l]
+        names += [n or a for a, n in flat]
+        try:
+            names += [v.get("name") or k for k, v in json.loads((Path(p.pw_dir) / ".local/share/doodle/apps.json").read_text()).items() if isinstance(v, dict)]
+        except (OSError, ValueError, AttributeError):
+            pass
+    was = _pkgs(INSTALLED)
+    if was is None:
+        note("debs: no snapshot from the installer, so programs installed by hand stay")
+        return names
+    _out("dpkg", "--force-confdef", "--force-confold", "--configure", "-a")
+    bare = lambda n: n.split(":")[0]
+    was = {bare(n) for n in was}
+    mine = [n for n in _out("apt-mark", "showmanual").split() if bare(n) not in was and not KEEP_PKG.search(bare(n))]
+    ok = []
+    for n in mine:                                               # only if nothing the computer came with goes along with it
+        sim = _out("apt-get", "-s", "-q", "purge", n)
+        gone_too = [bare(x) for x in re.findall(r"^(?:Purg|Remv) (\S+)", sim, re.M)]
+        if gone_too and not any(x in was or KEEP_PKG.search(x) for x in gone_too):
+            ok.append(n)
+        else:
+            note(f"debs: {n} stays (it would take {', '.join(x for x in gone_too if x in was or KEEP_PKG.search(x))} along)")
+    if ok:
+        _out("apt-get", "purge", "-y", "-q", "-o", "DPkg::Lock::Timeout=300", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold", *ok)
+        left = _pkgs("/") or set()
+        names += [n for n in ok if n not in left]
+        note(f"debs: {' '.join(ok)}")
+    return names
+
+def reset_boot():
+    try:
+        q = json.loads(RESET.read_text())
+    except (OSError, ValueError):
+        return
+    RESET.unlink(missing_ok=True)                                # once only: whatever happens below, the next start is an ordinary one
+    mode, user = q.get("mode"), q.get("user", "")
+    log = open(RESET_LOG, "w" if mode == "erase" else "a", encoding="utf-8")      # after erasing, not even this remembers what was there
+    os.chmod(RESET_LOG, 0o600)
+    def note(t):
+        log.write(time.strftime("%F %T ") + t + "\n")
+        log.flush()
+    def say(t):
+        _out("plymouth", "display-message", "--text=" + t)
+    def step(name, fn, *a):
+        try:
+            return fn(*a)
+        except Exception as e:                                   # one part going wrong doesn't stop the rest
+            note(f"{name}: {type(e).__name__}: {e}")
+    note(f"reset {mode} asked by {user}")
+    say("Resetting DoodleOS. This takes a few minutes: keep the computer switched on.")
+    admin = lambda *a: _out("/usr/lib/doodle/doodle-admin", *a)
+    for a in (("guest", "off"), ("kiosk", "off"), ("dev-tools", "off")):
+        step(" ".join(a), admin, *a)
+    apps = step("apps", reset_apps, note) or []
+    for a in (("firewall", "on"), ("auto-updates", "on")):
+        step(" ".join(a), admin, *a)
+    if mode == "keep":
+        for p in people():
+            home = Path(p.pw_dir)
+            for rel in list(parts(home)) + [Path(x) for x in APP_PARTS]:
+                step(f"{p.pw_name} {rel}", _wipe, home, rel)
+            step(f"{p.pw_name} skel", _skel, home, p.pw_uid, p.pw_gid)
+            note(f"{p.pw_name}: settings and apps reset, files kept")
+    elif mode == "erase":
+        for p in people():
+            if p.pw_name != user:
+                _out("userdel", "-r", "-f", p.pw_name)
+                note(f"{p.pw_name}: account removed")
+        try:
+            me = pwd.getpwnam(user)
+        except KeyError:
+            me = None
+        if me and me.pw_dir.startswith("/home/") and not os.path.islink(me.pw_dir):
+            def empty():
+                dfd = os.open(me.pw_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+                try:
+                    _rmtree_fd(dfd)
+                finally:
+                    os.close(dfd)
+            step("home", empty)
+            step("skel", _skel, Path(me.pw_dir), me.pw_uid, me.pw_gid, True)
+            for f in (f"/var/spool/cron/crontabs/{user}", f"/var/mail/{user}", f"/var/lib/AccountsService/icons/{user}"):
+                Path(f).unlink(missing_ok=True)
+            note(f"{user}: home emptied")
+        # nothing of before may be left to find: older versions of files, restore points, networks, pairings, faces, logs
+        for t in homes():
+            gone(HOMES / str(t))
+        for x in SNAPS.iterdir():
+            if x.name in ("installed", "home") or x.name.endswith(".json"):
+                continue
+            if x.is_dir() and not x.is_symlink():
+                gone(x)
+            elif x.name.endswith(".boot.tar"):
+                x.unlink(missing_ok=True)
+        for f in (PLAN, DONE, SNAPS / "boot-stamp.json"):
+            f.unlink(missing_ok=True)
+        step("clean-system", admin, "clean-system")             # also the system that an earlier undo replaced
+        for d in ("/etc/NetworkManager/system-connections", "/var/lib/doodle/family", "/var/lib/doodle/bio", "/var/lib/fprint", "/var/lib/bluetooth"):
+            for x in Path(d).iterdir() if Path(d).is_dir() else []:
+                if d == "/var/lib/bluetooth" and x.is_dir():     # the adapters stay, the devices paired to them go
+                    for y in x.iterdir():
+                        if re.fullmatch(r"([0-9A-F]{2}:){5}[0-9A-F]{2}|cache", y.name):
+                            shutil.rmtree(y, ignore_errors=True)
+                    continue
+                shutil.rmtree(x, ignore_errors=True) if x.is_dir() and not x.is_symlink() else x.unlink(missing_ok=True)
+        _out("journalctl", "--rotate")
+        _out("journalctl", "--vacuum-time=1s")
+        if Path("/usr/sbin/update-grub").exists():
+            _out("update-grub")                                  # the start-up menu's "go back" entries pointed at restore points that are gone
+        note("erased")
+    RESET_DONE.write_text(json.dumps({"mode": mode, "at": int(time.time()), "apps": sorted(set(apps), key=str.lower)[:200], "was": q.get("was")}))
+    os.chmod(RESET_DONE, 0o644)
+    say("DoodleOS is like new.")
+    log.close()
+
+def main(a):
+    if os.geteuid():
+        sys.exit("needs root")
+    c = a[0] if a else ""
+    if c == "hour":
+        hour()
+    elif c == "boot":
+        boot()
+    elif c == "go-back" and len(a) == 4 and re.fullmatch(r"\d{9,11}", a[1]):
+        go_back(int(a[1]), a[2], a[3] == "yes")
+    elif c == "forget" and len(a) == 2:
+        forget(a[1], [x for x in sys.stdin.read(200_000).split("\n") if x])
+    elif c == "reset" and len(a) == 3 and a[1] in ("keep", "erase", "cancel"):
+        reset(a[1], a[2])
+    elif c == "reset-boot":
+        reset_boot()
+    elif c == "clear":
+        for t in homes():
+            gone(HOMES / str(t))
+    elif c == "set" and a[1:] in (["on"], ["off"]):
+        CONF.parent.mkdir(exist_ok=True)
+        CONF.write_text(json.dumps({"on": a[1] == "on"}))
+        os.chmod(CONF, 0o644)
+        if a[1] == "on":
+            hour()
+    else:
+        sys.exit("usage: see the top of this file")
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

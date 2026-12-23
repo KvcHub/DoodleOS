@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Trim Video
+Comment=Keep the part of a video you want
+Exec=doodle-app trim %f
+Icon=doodle-trim
+Categories=AudioVideo;Video;
+Keywords=cut;trim;shorten;gif;recording;video;
+MimeType=video/mp4;video/webm;video/x-matroska;video/quicktime;
+StartupWMClass=org.doodleos.Trim

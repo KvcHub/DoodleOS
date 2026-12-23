@@ -1,0 +1,56 @@
+@font-face{font-family:"Outfit";src:local("Outfit"),url(../fonts/Outfit.woff2) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:"Inter";src:local("Inter Variable"),local("Inter"),url(../fonts/Inter.woff2) format("woff2");font-weight:100 900;font-display:swap}
+:root{--bg:#F2F1E6;--ink:#403A1B;--raise:#FFFDF2;--line:rgba(64,58,27,.12);--soft:#FFF8A8;--y:#F5E636;--mut:rgba(64,58,27,.62);color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#1D1B12;--ink:#F2F1E6;--raise:#2A2719;--line:rgba(242,241,230,.12);--soft:#3A3519;--mut:rgba(242,241,230,.6)}}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{font:15px/1.5 "Inter",system-ui,sans-serif;color:var(--ink);background:radial-gradient(1100px 600px at 85% -10%,var(--soft),transparent 60%),radial-gradient(900px 500px at -10% 110%,var(--soft),transparent 60%),var(--bg);min-height:100vh}
+a{color:inherit}
+button{font:inherit;color:inherit;cursor:pointer;border:1px solid var(--line);background:var(--raise);border-radius:12px;padding:8px 14px}
+button.ghost{background:transparent;border-color:transparent}
+button.ghost:hover{background:var(--line)}
+button.primary{background:var(--y);color:#403A1B;border-color:transparent;font-weight:600}
+.small{font-size:13px}.muted{color:var(--mut)}
+header{display:flex;justify-content:flex-end;align-items:center;gap:18px;padding:14px 20px}
+header a{text-decoration:none;font-weight:500;font-size:14px}
+header a:hover{text-decoration:underline}
+/* icons: drawn by hand. The colour (.hf) misses the lines (.hd) a little, like a marker does */
+.hd{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;overflow:visible}
+.hf{fill:var(--y);stroke:none}
+.festive-pill .hd,.festive-note .hd{flex:none;width:16px;height:16px;vertical-align:-3px;margin-right:2px}.festive-pill .hf,.festive-note .hf{fill:#4CB377}
+.ar{width:.95em;height:.95em;vertical-align:-.13em;stroke-width:2.7;transition:translate .2s}.ar.l{rotate:180deg}.ar.u{rotate:-45deg}.ar.d{rotate:90deg}a:hover>.ar{translate:3px 0}a:hover>.ar.l{translate:-3px 0}
+#edit{padding:5px 10px;display:grid;place-items:center}#edit .hd{width:24px;height:24px}#edit .hf{fill:#857a1e}.go .hd{width:24px;height:24px;stroke-width:2.4;display:block;margin:auto}#list button .hd{width:16px;height:16px;display:block}
+main{max-width:760px;margin:0 auto;padding:4vh 20px 40px;text-align:center}
+.sun{width:76px;height:76px;filter:drop-shadow(0 10px 24px rgba(245,230,54,.45))}
+h1{font:700 44px/1.1 "Outfit","Inter",system-ui,sans-serif;margin:18px 0 4px;letter-spacing:-.02em}
+#day{margin:0 0 28px}
+.search{display:flex;align-items:center;gap:6px;background:var(--raise);border:1px solid var(--line);border-radius:999px;padding:6px 6px 6px 22px;box-shadow:0 10px 34px rgba(64,58,27,.12)}
+.search:focus-within{border-color:var(--y);box-shadow:0 0 0 4px rgba(245,230,54,.35),0 10px 34px rgba(64,58,27,.12)}
+#q{flex:1;min-width:0;border:0;outline:0;background:transparent;font:inherit;font-size:18px;color:inherit;padding:10px 0}
+.pill{border-radius:999px;font-size:13px;padding:7px 12px;background:transparent}
+.pill:hover{background:var(--line)}
+.go{border-radius:50%;width:46px;height:46px;padding:0;background:var(--y);color:#403A1B;border:0;font-size:20px;font-weight:700}
+#tiles{max-width:520px;margin-left:auto;margin-right:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px;margin-top:36px;margin-bottom:26px}
+.tile{display:flex;flex-direction:column;align-items:center;gap:8px;padding:14px 8px;border-radius:18px;text-decoration:none;transition:background .15s,transform .15s}
+.tile:hover{background:var(--raise);transform:translateY(-2px)}
+.lt{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;font:700 22px "Outfit","Inter",sans-serif;color:#403A1B;box-shadow:0 4px 14px rgba(64,58,27,.12)}
+.nm{font-size:13px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tip{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:center;background:var(--raise);border:1px solid var(--line);border-radius:18px;padding:14px 18px;text-align:left}
+.tip b{background:var(--y);color:#403A1B;border-radius:999px;padding:2px 10px;font-size:12px}
+.tip #tip{flex:1;min-width:240px}
+kbd{font:600 12px "Inter",sans-serif;background:var(--bg);border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;padding:1px 6px}
+.doodle{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 18px;margin-top:34px;font-size:13px}
+.doodle a{color:var(--mut);text-decoration:none}.doodle a:hover{color:var(--ink);text-decoration:underline}
+dialog{border:1px solid var(--line);border-radius:20px;background:var(--raise);color:var(--ink);padding:22px;width:min(520px,92vw)}
+dialog::backdrop{background:rgba(29,27,18,.35)}
+dialog h2{font:700 22px "Outfit","Inter",sans-serif;margin:0 0 14px}dialog h3{font-size:15px;margin:18px 0 6px}
+dialog select,dialog input{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:7px 10px;margin-left:6px}
+#list{list-style:none;margin:0;padding:0;max-height:260px;overflow:auto}
+#list li{display:flex;justify-content:space-between;align-items:center;padding:6px 4px;border-bottom:1px solid var(--line)}
+.add{display:flex;gap:6px;margin-top:10px}.add input{margin:0;flex:1;min-width:0}
+.end{display:flex;justify-content:space-between;margin-top:14px}
+body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'%3E%3Cg fill='none' stroke='%239A9268' stroke-width='1.2' stroke-linecap='round' opacity='.24'%3E%3Cpath d='M36 28v12M30 34h12M31.8 29.8l8.4 8.4M40.2 29.8l-8.4 8.4'/%3E%3Cpath d='M184 68v10M179 73h10M180.5 69.5l7 7M187.5 69.5l-7 7'/%3E%3Cpath d='M106 154v12M100 160h12M101.8 155.8l8.4 8.4M110.2 155.8l-8.4 8.4'/%3E%3C/g%3E%3Ccircle cx='78' cy='88' r='2' fill='%23D4A017' opacity='.22'/%3E%3Ccircle cx='44' cy='188' r='2.2' fill='%23C83E2B' opacity='.18'/%3E%3C/svg%3E") repeat 0 0;animation:festiveSnow 26s linear infinite}
+header,main{position:relative;z-index:1}
+.festive-note{display:inline-flex;align-items:center;gap:6px;background:linear-gradient(90deg,#184A30,#226341);color:#FAF8EC;font:600 12.5px/1 "Inter",system-ui,sans-serif;padding:6px 12px;border-radius:999px;margin-right:auto}
+@keyframes festiveSnow{from{background-position:0 0}to{background-position:120px 240px}}
+@media (prefers-reduced-motion:reduce){.tile{transition:none}.tile:hover{transform:none}body::before{animation:none}}

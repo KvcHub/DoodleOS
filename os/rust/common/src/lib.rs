@@ -46,12 +46,28 @@ pub fn write_json(path: &std::path::Path, v: &serde_json::Value) -> std::io::Res
     use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
     // Everything kept this way is private to the person (settings, App Check, quarantine records)
-    let tmp = path.with_extension(format!("tmp.{}", std::process::id()));
-    let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp)?;
-    f.write_all(&serde_json::to_vec_pretty(v).unwrap_or_default())?;
-    f.sync_all()?;
+    let mut rnd = [0u8; 8];
+    let _ = vault::random(&mut rnd);
+    let hex: String = rnd.iter().map(|b| format!("{b:02x}")).collect();
+    let mut tmp_os = path.as_os_str().to_os_string();
+    tmp_os.push(format!(".tmp.{}.{hex}", std::process::id()));
+    let tmp = std::path::PathBuf::from(tmp_os);
+    let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&tmp)?;
+    let res = (|| -> std::io::Result<()> {
+        f.write_all(&serde_json::to_vec_pretty(v).unwrap_or_default())?;
+        f.sync_all()?;
+        Ok(())
+    })();
     drop(f);
-    std::fs::rename(&tmp, path)
+    if let Err(e) = res {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
+    if let Err(e) = std::fs::rename(&tmp, path) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
+    Ok(())
 }
 
 /// Settings › section, with the defaults doodled uses for the parts the Rust programs read.

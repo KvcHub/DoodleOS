@@ -8,13 +8,25 @@ export XDG_CONFIG_DIRS=/etc/doodleos/xdg:${XDG_CONFIG_DIRS:-/etc/xdg}
 # The system keyboard layout, until the person's own settings load.
 if [ -r /etc/default/keyboard ]; then . /etc/default/keyboard; export XKB_DEFAULT_LAYOUT="$XKBLAYOUT" XKB_DEFAULT_VARIANT="$XKBVARIANT"; fi
 # Anything left from an earlier session in this login (log out, log back in) is stopped first, and fully,
-# before the new screen exists; doing it later races the new session's services.
-systemctl --user stop doodle-session.target graphical-session.target xdg-desktop-portal.service >/dev/null 2>&1
-systemctl --user unset-environment WAYLAND_DISPLAY DISPLAY LABWC_PID >/dev/null 2>&1
-systemctl --user reset-failed >/dev/null 2>&1
-# In virtual machines (QEMU, UTM) the virtio graphics card only shows the parts of a frame that changed,
-# which leaves old pieces on screen; there the whole frame is drawn every time.
-for d in /sys/class/drm/card*/device/driver; do
-  [ "$(basename "$(readlink -f "$d")")" = virtio_gpu ] && { export WLR_SCENE_DEBUG_DAMAGE=rerender; break; }
-done
-exec labwc
+# before the new screen exists; doing it later races the new session's services. On fresh first login after
+# boot, skip the slow D-Bus stop calls so the desktop comes up without delay.
+if [ -e "${XDG_RUNTIME_DIR:-/nonexistent}/doodle-had-session" ]; then
+  systemctl --user stop doodle-session.target graphical-session.target xdg-desktop-portal.service >/dev/null 2>&1
+  systemctl --user unset-environment WAYLAND_DISPLAY DISPLAY LABWC_PID >/dev/null 2>&1
+  systemctl --user reset-failed >/dev/null 2>&1
+fi
+[ -n "${XDG_RUNTIME_DIR:-}" ] && [ -d "$XDG_RUNTIME_DIR" ] && : > "$XDG_RUNTIME_DIR/doodle-had-session" 2>/dev/null || true
+[ -r /usr/lib/doodle/screen.sh ] && . /usr/lib/doodle/screen.sh
+# DoodleOS's own window manager (labwc with animations and gestures). Debian's plain one takes over if ours can't start,
+# or stops by a fault within 20 seconds: a desktop without animations is better than no desktop.
+ours=/usr/lib/doodle/labwc
+[ -z "$DOODLE_PLAIN_WM" ] && "$ours" --version >/dev/null 2>&1 || exec labwc
+# Until the desktop is drawn: the logo on an empty screen, light or dark like the person's desktop
+export DOODLE_BACKGROUND='#F2F1E6' DOODLE_PICTURE=/usr/share/plymouth/themes/doodleos/i-1.png
+grep -qs '"theme": "dark"' "$HOME/.config/doodle/settings.json" && { DOODLE_BACKGROUND='#1C1A0C'; DOODLE_PICTURE=; }
+began=$(date +%s)
+"$ours" & wm=$!
+trap 'kill -TERM $wm 2>/dev/null' TERM HUP INT
+while :; do wait $wm; rc=$?; kill -0 $wm 2>/dev/null || break; done
+[ "$rc" -ge 128 ] && [ "$rc" != 143 ] && [ $(($(date +%s) - began)) -lt 20 ] && DOODLE_PLAIN_WM=1 exec "$0"
+exit "$rc"

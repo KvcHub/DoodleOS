@@ -1,0 +1,84 @@
+#!/bin/sh
+# DoodleOS: which copy of the live system to start, and whether to load it into memory.
+# live-boot reads every /lib/live/boot/????-* file in order; this one comes after its own and changes two steps.
+#
+# 1. A USB stick goes before a copy on an internal disk. live-boot already looks at "removable" disks first, but
+#    many USB sticks and USB drives say they aren't removable, and a USB stick also shows up a second or two
+#    after an internal NVMe disk. A copy of the installer can be on the internal disk (the install-from-Windows
+#    helper puts one there), and starting from it instead of the stick that was chosen would lock that disk
+#    for the install, or mix two versions of DoodleOS. So disks on USB come first, and internal disks are only
+#    looked at after a few seconds, when no USB copy turned up.
+# 2. Started from an internal disk, the system is loaded into memory when there's enough of it (toram), so the
+#    disk is free to install onto.
+
+DOODLE_WAIT_INTERNAL=${DOODLE_WAIT_INTERNAL:-5}   # tries, one a second (live-boot's loop)
+
+non_removable_dev ()
+{
+	output_format="${1}"
+	ret=
+	internal=
+
+	for sysblock in $(echo /sys/block/* | tr ' ' '\n' | grep -vE "/(loop|ram|dm-|fd|zram)")
+	do
+		[ -d "${sysblock}" ] || continue
+		[ "$(cat ${sysblock}/removable 2>/dev/null)" = "0" ] || continue
+		case "${output_format}" in
+			sys) d="${sysblock}" ;;
+			*) d=$(sys2dev "${sysblock}") ;;
+		esac
+		if readlink -f "${sysblock}" | grep -q "/usb"
+		then
+			ret="${ret} ${d}"
+		else
+			internal="${internal} ${d}"
+		fi
+	done
+
+	# find_livefs runs in a subshell, once a second: count the tries in a file.
+	if [ -n "${internal}" ] && [ -z "${LIVE_MEDIA}" ]
+	then
+		n=$(cat /run/doodle-medium-tries 2>/dev/null || echo 0)
+		if [ "${n}" -lt "${DOODLE_WAIT_INTERNAL}" ]
+		then
+			echo $((n + 1)) > /run/doodle-medium-tries
+			# Only wait when there's nothing on USB yet: a stick that's already there is found right away.
+			internal=
+		fi
+	fi
+
+	echo "${ret} ${internal}"
+}
+
+# Is the device holding this mount point an internal disk (not removable, not on USB)?
+doodle_internal_medium ()
+{
+	dev=$(awk -v m="${1}" '$2 == m { print $1; exit }' /proc/mounts)
+	case "${dev}" in /dev/*) ;; *) return 1 ;; esac
+	name=$(basename "$(readlink -f "${dev}")")
+	sys=$(readlink -f "/sys/class/block/${name}")
+	[ -e "${sys}/partition" ] && sys=$(dirname "${sys}")
+	[ "$(cat "${sys}/removable" 2>/dev/null)" = "0" ] || return 1
+	echo "${sys}" | grep -q "/usb" && return 1
+	return 0
+}
+
+# live-boot checks the medium (Verify_checksums) right after finding it and before deciding on toram: decide there.
+eval "$(sed 's/^Verify_checksums ()/doodle_verify_checksums ()/' /lib/live/boot/0030-verify-checksums)"
+Verify_checksums ()
+{
+	doodle_verify_checksums "$@"
+	_r=$?
+	if [ -z "${TORAM}" ] && [ -z "${TODISK}" ] && ! grep -qw "notoram" /proc/cmdline && doodle_internal_medium "${1}"
+	then
+		mem=$(awk '/^MemTotal:/ { print $2; exit }' /proc/meminfo)
+		# 5.5 GiB: the system (under 2 GiB) and room left to run the installer
+		if [ "${mem:-0}" -ge 5767168 ]
+		then
+			log_warning_msg "DoodleOS started from an internal disk: loading it into memory so the disk can be installed onto"
+			TORAM="true"
+			export TORAM
+		fi
+	fi
+	return ${_r}
+}

@@ -3,15 +3,15 @@ import { $, api, ic, esc, appIcon } from '../../ui/kit.js';
 import { define } from './more.js';
 
 // ---------------------------------------------------------------- App Permissions
-const KIND = { store: 'From the App Store', doodle: 'Made for DoodleOS', program: 'Programs you allowed' };
-const GLYPH = { camera: 'camera', microphone: 'mic', location: 'pin', files: 'folder', network: 'globe', devices: 'usb', background: 'clock', net: 'globe', docs: 'folder', notifications: 'bell', clipboard: 'clipboard', ai: 'ai' };
+const KIND = { store: 'From the App Store', doodle: 'Made for DoodleOS', program: 'Downloaded programs' };
+const GLYPH = { camera: 'camera', microphone: 'mic', location: 'pin', files: 'folder', network: 'globe', devices: 'camera', mic: 'mic', background: 'clock', net: 'globe', docs: 'folder', notifications: 'bell', clipboard: 'clipboard', ai: 'ai' };
 let openApp = null, only = '';
 const short = a => a.items.filter(i => i.on).map(i => i.name.length > 26 ? null : i.name).filter(Boolean).slice(0, 4).join(', ');
 define('appperms', {
   title: 'App Permissions', icon: 'lock', after: 'privacy', keys: 'app permissions camera microphone location files internet access revoke sandbox flatpak',
   load: () => api('sys/appperms'),
   draw: (d, { row, sw, group, seg }) => {
-    const has = k => d.apps.filter(a => a.items.some(i => i.on && (i.kind === k || (k === 'camera' && i.kind === 'devices') || (k === 'microphone' && i.kind === 'devices') || (k === 'network' && i.kind === 'net') || (k === 'files' && i.kind === 'docs'))));
+    const has = k => d.apps.filter(a => a.items.some(i => i.on && (i.kind === k || (k === 'camera' && i.kind === 'devices') || (k === 'microphone' && i.kind === 'mic') || (k === 'network' && i.kind === 'net') || (k === 'files' && i.kind === 'docs'))));
     const list = only ? has(only) : d.apps;
     const app = a => {
       const open = openApp === a.id;
@@ -44,7 +44,7 @@ define('crash', {
       const open = openCrash === c.id;
       return row(`${esc(c.name)}`, `${new Date(c.at * 1000).toLocaleString([], { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' })}${c.times > 1 ? ` · ${c.times} times` : ''}${c.sent ? ' · Sent, thank you' : ''}`,
         `<button class="btn ghost small" data-k="cr_open" data-v="${c.id}" aria-expanded="${open}">${open ? 'Close' : 'See the report'}</button><button class="btn ghost" data-k="cr_del" data-v="${c.id}" aria-label="Delete">${ic('trash')}</button>`) +
-        (open ? `<div class="item col"><pre class="report">${esc(c.report)}</pre>${c.sent ? '' : `<input class="field" id="cr-note" maxlength="500" placeholder="What were you doing? (if you like)"><div class="row" style="gap:8px;margin-top:8px"><button class="btn primary" data-k="cr_send" data-v="${c.id}">Send report</button><span class="muted small">${d.cloud ? 'Goes to the people who make DoodleOS. Nobody else can read it.' : 'Opens GitHub with the report filled in. Reports there are public.'}</span></div>`}</div>` : '');
+        (open ? `<div class="item col"><pre class="report">${esc(c.report)}</pre>${c.sent ? '' : `<input class="field" data-noenter id="cr-note" maxlength="500" placeholder="What were you doing? (if you like)"><div class="row" style="gap:8px;margin-top:8px"><button class="btn primary" data-k="cr_send" data-v="${c.id}">Send report</button><span class="muted small">${d.cloud ? 'Goes to the people who make DoodleOS. Nobody else can read it.' : 'Opens GitHub with the report filled in. Reports there are public.'}</span></div>`}</div>` : '');
     }).join('')) : group('', row('Nothing has crashed', 'That’s how it should be'))),
   act: ({ sys, render, err, data }) => ({
     cr_always: v => sys('crash', 'always', { on: v }), cr_open: id => { openCrash = openCrash === id ? null : id; render(); }, cr_del: id => sys('crash', 'delete', { id }),

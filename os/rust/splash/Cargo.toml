@@ -1,0 +1,11 @@
+[package]
+name = "boot-splash"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "boot-splash"
+path = "src/main.rs"
+
+[dependencies]
+libc.workspace = true

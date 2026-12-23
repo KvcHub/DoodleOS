@@ -1,7 +1,8 @@
 """On-device AI models: catalog, download (resumable, checksum-verified), delete, choose.
 
-All models are Gemma 4 (Apache 2.0) GGUF files from Hugging Face, which need no
-account to download. DoodleRunner reads the chosen model from settings.
+Models are Liquid AI LFM2 1.2B (text-only, tiny for Chromebooks/low-RAM PCs) and
+Google Gemma 4 (Apache 2.0) GGUF files from Hugging Face, which need no account
+to download. DoodleRunner reads the chosen model from settings.
 """
 import hashlib
 import http.client
@@ -17,6 +18,9 @@ import store
 DIR = store.DATA / "models"
 HF = "https://huggingface.co"
 CATALOG = [
+    {"id": "lfm2-1.2b", "name": "LFM2 1.2B", "ram_gb": 2, "speed": "Instant",
+     "desc": "Tiny and very fast. Best for Chromebooks and 4 GB computers (text only).",
+     "model": ("LiquidAI/LFM2-1.2B-GGUF", "LFM2-1.2B-Q4_K_M.gguf", 730_893_248)},
     {"id": "gemma-4-e2b", "name": "Gemma 4 E2B", "ram_gb": 6, "speed": "Fastest",
      "desc": "Smallest. Good for 8 GB computers and Raspberry Pi.",
      "model": ("ggml-org/gemma-4-E2B-it-GGUF", "gemma-4-E2B-it-Q4_0.gguf", 2_840_000_000),
@@ -43,6 +47,7 @@ EXTRAS = [
     {"id": "search", "name": "File search", "model": ("bartowski/granite-embedding-107m-multilingual-GGUF", "granite-embedding-107m-multilingual-Q8_0.gguf", 121_020_096)},
     {"id": "voice", "name": "Voice", "model": ("ggerganov/whisper.cpp", "ggml-base-q5_1.bin", 59_707_625)},
     {"id": "voice-better", "name": "Voice, more exact", "model": ("ggerganov/whisper.cpp", "ggml-small-q5_1.bin", 190_085_487)},
+    {"id": "photos", "name": "Photo search", "model": ("Xenova/clip-vit-base-patch32", "onnx/vision_model_quantized.onnx", 89_117_001), "vision": ("Xenova/clip-vit-base-patch32", "onnx/text_model_quantized.onnx", 64_504_507)},
 ]
 on_ready = []       # told the id of every model that has arrived
 _jobs = {}          # id -> {"done":bytes, "total":bytes, "state":"downloading|verifying|error|done", "error":..}
@@ -57,8 +62,11 @@ def ram_gb():
         return 16.0
 
 def recommended():
+    """The best model for this computer's memory."""
     r = ram_gb()
+    if r < 5.5 or (os.cpu_count() or 4) <= 2: return "lfm2-1.2b"   # Chromebooks and low-RAM computers
     if r < 7.5: return "gemma-4-e2b"
+    if (os.cpu_count() or 4) <= 4: return "gemma-4-e2b"    # small processors (N100 mini PCs): the big ones answer too slowly
     if r < 20: return "gemma-4-e4b"
     if r < 28: return "gemma-4-12b"
     return "gemma-4-26b-a4b"
@@ -94,7 +102,7 @@ def state():
     active = store.get("ai").get("model")
     out = []
     for m in CATALOG:
-        size = m["model"][2] + m["vision"][2]
+        size = _bytes(m)
         job = _jobs.get(m["id"])
         out.append({"id": m["id"], "name": m["name"], "desc": m["desc"], "speed": m["speed"], "ram_gb": m["ram_gb"],
                     "size": size, "installed": installed(m), "active": m["id"] == active,

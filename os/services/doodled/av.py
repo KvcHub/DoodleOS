@@ -15,7 +15,7 @@ import sdk
 import store
 
 pkg = sdk.pkg
-PROGRAM_KINDS = ("linux", "appimage", "windows", "mac")   # what App Check covers among files (doodle-open's kinds)
+PROGRAM_KINDS = ("linux", "appimage", "windows", "mac", "flatpak", "deb")   # what App Check covers among files (doodle-open's kinds)
 
 def ask(m, timeout=150, **kw):
     return pkg.antivirus({"m": m, **kw}, timeout=timeout)

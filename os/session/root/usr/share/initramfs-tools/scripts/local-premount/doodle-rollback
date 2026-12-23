@@ -16,19 +16,42 @@ done
 case "$name" in *[!A-Za-z0-9_-]*) exit 0 ;; esac
 
 . /scripts/functions
-log_begin_msg "Undoing the last update"
+log_begin_msg "Going back"
 T=/run/doodle-top
 mkdir -p "$T"
 if ! mount -t btrfs -o subvolid=5 "$ROOT" "$T"; then
 	log_failure_msg "couldn't open $ROOT"
 	exit 0
 fi
+if [ "$name" = hour ]; then
+	# "Go back an hour": the newest hourly one that's at least 50 minutes old (services/keeper), or else the oldest there is.
+	# Chosen again because that didn't help: the one before it.
+	name= new=0 last=
+	now=$(date +%s)
+	read -r last 2>/dev/null < "$T/@/var/lib/doodle/undone" || :
+	for d in "$T/@snapshots"/auto-*; do
+		t=${d##*/auto-}
+		case "$t" in *[!0-9]* | "") continue ;; esac
+		[ "$t" -gt "$new" ] && new=$t
+	done
+	# The clock can't be trusted when Windows sets it to local time: then count from the newest one
+	if grep -q LOCAL "$T/@/etc/adjtime" 2>/dev/null || [ "$now" -lt "$new" ]; then now=$new; fi
+	before=
+	for d in "$T/@snapshots"/auto-*; do
+		t=${d##*/auto-}
+		case "$t" in *[!0-9]* | "") continue ;; esac
+		[ -d "$d" ] || continue
+		if [ -z "$name" ] || [ "$t" -le $((now - 3000)) ]; then before=$name; name="auto-$t"; fi
+	done
+	if [ "$name" = "$last" ] && [ -n "$before" ]; then name=$before; fi
+fi
 ok=
-if [ -d "$T/@snapshots/$name" ]; then
+if [ -n "$name" ] && [ -d "$T/@snapshots/$name" ]; then
 	for old in "$T/@.new" "$T/@.undone"; do
 		[ -d "$old" ] && btrfs subvolume delete -R "$old" >/dev/null 2>&1
 	done
 	if btrfs subvolume snapshot "$T/@snapshots/$name" "$T/@.new" >/dev/null &&
+		mkdir -p "$T/@.new/var/lib/doodle" && echo "$name" > "$T/@.new/var/lib/doodle/undone" &&
 		mv "$T/@" "$T/@.undone" && mv "$T/@.new" "$T/@"; then
 		ok=1
 		tarball="$T/@snapshots/$name.boot.tar"

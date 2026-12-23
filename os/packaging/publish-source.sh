@@ -10,7 +10,7 @@
 # Needs: hf auth login, as the repository's owner.
 set -eu
 OS=$(cd "$(dirname "$0")/.." && pwd)
-. "$OS/packaging/release.conf"
+. "${DOODLE_RELEASE_CONF:-$OS/packaging/release.conf}"
 die() { echo "publish-source: $*" >&2; exit 1; }
 LOCAL=
 case ${1:-} in
@@ -24,8 +24,8 @@ esac
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT INT TERM
 mkdir "$W/src" "$W/src/os"
 COPYFILE_DISABLE=1 tar -C "$OS" --no-xattrs --exclude .wrangler --exclude .dev.vars --exclude __pycache__ --exclude .DS_Store --exclude '*.backup' \
-  --exclude '*.iso' --exclude target --exclude node_modules --exclude out --exclude ./try \
-  --exclude ./services/notary --exclude ./tests/test_notary_deploy.py -cf - . | tar -C "$W/src/os" -xf -
+  --exclude '*.iso' --exclude target --exclude node_modules --exclude out --exclude ./switch/dist --exclude ./try \
+  --exclude ./services/notary --exclude ./tests/test_notary_deploy.py --exclude ./github -cf - . | tar -C "$W/src/os" -xf -
 
 # nothing private may slip through: keys, tokens, home folders, e-mail addresses
 [ ! -e "$W/src/os/services/notary" ] && [ ! -e "$W/src/os/tests/test_notary_deploy.py" ] || die "the notary's code is still in there"
@@ -33,10 +33,11 @@ odd=$(find "$W/src" \( -type l -o -name '.env*' -o -name '*.pem' -o -name '*.key
 [ -z "$odd" ] || die "these don't belong in public: $odd"
 if grep -rnIE -e '-----BEGIN [A-Z ]*PRIVATE KEY[A-Z ]*-----$' -e '(hf_|rnd_|gh[pousr]_|github_pat_)[A-Za-z0-9]{16}' -e 'AKIA[0-9A-Z]{16}' \
      -e '/(Users|home)/[a-z]*'"$(id -un)" -e '"account_id": *"' "$W/src" >&2; then die "that looks private, so nothing was published"; fi
-if grep -rnIoE '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.(com|net|org|me|io|dev)\b' "$W/src" | grep -v '@example\.\|git@github\.com' >&2; then
+if grep -rnIoE '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.(com|net|org|me|io|dev)\b' "$W/src" | grep -v '@example\.\|git@github\.com\|noreply@anthropic\.com' >&2; then
   die "those look like e-mail addresses, so nothing was published"; fi
 
 cp "$OS/LICENSE" "$W/src/LICENSE"
+[ ! -d "$OS/github" ] || cp -R "$OS/github" "$W/src/.github"      # the issue forms (os/github: .github at the top of the repository)
 cat > "$W/src/README.md" <<EOF
 ---
 license: other

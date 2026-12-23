@@ -1,0 +1,188 @@
+#!/usr/bin/python3
+"""Second Screen (Settings › Second Screen): a tablet or phone shows an extra screen of this computer, in its browser.
+
+doodled makes the extra screen (labwc's VirtualOutputAdd, called DOODLE-2) and starts this. It runs wayvnc on that screen,
+reachable only from this computer itself, and a small HTTPS server for the network (port 17176, a certificate of its own,
+like Phone as Camera) with the viewer page (noVNC, Debian's novnc package) and the picture behind it. The link has a
+secret in it, and wayvnc asks for the same secret, so only the device that scanned the code sees the screen.
+Prints {"key": K} when ready, {"size": [W, H]} when the tablet says how big it is, {"seen": true} when it connects."""
+import datetime as dt
+import http.server
+import json
+import os
+import secrets
+import socket
+import ssl
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+PORT, VNC = 17176, 17179
+NOVNC = Path("/usr/share/novnc")
+OUTPUT = os.environ.get("DOODLE_SCREEN2", "DOODLE-2")
+RUN = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")) / "doodle"
+
+def say(**d):
+    sys.stdout.write(json.dumps(d) + "\n")
+    sys.stdout.flush()
+
+def certificate():
+    f = Path.home() / ".local/share/doodle/screen2.pem"
+    if not f.exists():
+        from cryptography import x509
+        from cryptography.hazmat.primitives import hashes, serialization as ser
+        from cryptography.hazmat.primitives.asymmetric import ec
+        key, now = ec.generate_private_key(ec.SECP256R1()), dt.datetime.now(dt.timezone.utc)
+        n = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "Doodle Second Screen")])
+        c = x509.CertificateBuilder().subject_name(n).issuer_name(n).public_key(key.public_key()).serial_number(x509.random_serial_number()).not_valid_before(now - dt.timedelta(2)).not_valid_after(now + dt.timedelta(800)) \
+            .add_extension(x509.SubjectAlternativeName([x509.DNSName("doodle-screen.local")]), False).add_extension(x509.ExtendedKeyUsage([x509.ExtendedKeyUsageOID.SERVER_AUTH]), False).sign(key, hashes.SHA256())
+        f.parent.mkdir(parents=True, exist_ok=True)
+        with os.fdopen(os.open(f, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600), "wb") as o:
+            o.write(key.private_bytes(ser.Encoding.PEM, ser.PrivateFormat.PKCS8, ser.NoEncryption()) + c.public_bytes(ser.Encoding.PEM))
+    return str(f)
+
+PAGE = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><title>Second Screen</title>
+<style>html,body{margin:0;height:100%;background:#1c1a0c;color:#FFF8A8;font:16px system-ui,sans-serif;overflow:hidden}#s{position:fixed;inset:0}
+#m{position:fixed;inset:0;display:grid;place-items:center;text-align:center;padding:24px}button{font:600 17px system-ui;background:#F5E636;color:#403A1B;border:0;border-radius:14px;padding:14px 22px;margin-top:14px}
+#full{position:fixed;right:10px;bottom:10px;opacity:.35;margin:0;padding:8px 12px;font-size:13px}</style></head>
+<body><div id="s"></div><div id="m"><div><b style="font-size:22px">Second Screen</b><p id="t">Connecting…</p><button id="go" hidden>Connect</button></div></div><button id="full">Full screen</button>
+<script type="module">
+import RFB from '/novnc/core/rfb.js';
+const key = location.pathname.split('/')[1], $ = id => document.getElementById(id);
+const tell = t => { $('m').style.display = 'grid'; $('t').textContent = t; };
+async function start() {
+  const r = devicePixelRatio > 1.5 ? 2 : 1, w = Math.round(innerWidth * r / 8) * 8, h = Math.round(innerHeight * r / 8) * 8;
+  try { await fetch(`/${key}/size?w=${w}&h=${h}`, { method: 'POST' }); } catch (e) {}
+  const rfb = new RFB($('s'), `wss://${location.host}/${key}/ws`, { credentials: { username: 'doodle', password: key } });
+  rfb.scaleViewport = true; rfb.resizeSession = false; rfb.background = '#1c1a0c';
+  rfb.addEventListener('connect', () => { $('m').style.display = 'none'; });
+  rfb.addEventListener('disconnect', e => { tell(e.detail.clean ? 'The second screen was switched off on the computer.' : 'The computer doesn’t answer. Same Wi-Fi? Is Second Screen still on?'); $('go').hidden = false; });
+  rfb.addEventListener('securityfailure', () => tell('This link is old. Scan the code on the computer again.'));
+}
+$('go').onclick = () => { $('go').hidden = true; tell('Connecting…'); start(); };
+$('full').onclick = () => (document.documentElement.requestFullscreen?.() || document.documentElement.webkitRequestFullscreen?.());
+start();
+</script></body></html>"""
+
+class Server(http.server.ThreadingHTTPServer):
+    daemon_threads = True
+    def __init__(self, key):
+        self.key = key
+        super().__init__(("0.0.0.0", PORT), Hand)
+        self.tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        self.tls.load_cert_chain(certificate())
+
+    def finish_request(self, request, client_address):
+        request.settimeout(20)
+        with self.tls.wrap_socket(request, server_side=True) as s:
+            super().finish_request(s, client_address)
+
+    def handle_error(self, *_):
+        pass
+
+class Hand(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    def log_message(self, *a):
+        pass
+
+    def back(self, code, body=b"", kind="text/plain"):
+        self.send_response(code)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Content-Type", kind)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def mine(self, tail=""):
+        return secrets.compare_digest(self.path.split("?")[0], f"/{self.server.key}{tail}")
+
+    def do_GET(self):
+        p = self.path.split("?")[0]
+        if self.mine():
+            return self.back(200, PAGE.encode(), "text/html; charset=utf-8")
+        if self.mine("/ws"):
+            return self.pipe()
+        if p.startswith("/novnc/") and ".." not in p:
+            f = (NOVNC / p[7:]).resolve()
+            if f.is_relative_to(NOVNC.resolve()) and f.is_file():
+                kind = {".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".json": "application/json"}.get(f.suffix, "application/octet-stream")
+                return self.back(200, f.read_bytes(), kind)
+        self.back(404)
+
+    def do_POST(self):
+        if self.mine("/size"):
+            q = dict(x.split("=", 1) for x in self.path.split("?", 1)[-1].split("&") if "=" in x)
+            try:
+                w, h = max(640, min(int(q["w"]), 3840)), max(480, min(int(q["h"]), 2400))
+                say(size=[w // 8 * 8, h // 8 * 8])
+            except (KeyError, ValueError):
+                pass
+            return self.back(200)
+        self.back(404)
+
+    def pipe(self):
+        """The viewer's websocket goes straight through to wayvnc, which speaks websocket itself."""
+        try:
+            up = socket.create_connection(("127.0.0.1", VNC), timeout=5)
+        except OSError:
+            return self.back(503)
+        say(seen=True)
+        head = "GET / HTTP/1.1\r\n" + "".join(f"{k}: {v}\r\n" for k, v in self.headers.items() if k.lower() != "sec-websocket-protocol") + "\r\n"   # wayvnc doesn't answer requests that name a subprotocol
+        up.sendall(head.encode())
+        down = self.connection
+        down.settimeout(None)
+        up.settimeout(None)
+        def one_way(a, b):
+            try:
+                while True:
+                    d = a.recv(65536)
+                    if not d:
+                        break
+                    b.sendall(d)
+            except OSError:
+                pass
+            for s in (a, b):
+                try:
+                    s.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+        t = threading.Thread(target=one_way, args=(up, down), daemon=True)
+        t.start()
+        one_way(down, up)
+        t.join(2)
+        up.close()
+        self.close_connection = True
+
+def main():
+    key = secrets.token_urlsafe(18)
+    RUN.mkdir(parents=True, exist_ok=True)
+    cfg = RUN / "wayvnc.cfg"
+    with os.fdopen(os.open(cfg, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600), "w") as f:
+        f.write(f"enable_auth=true\nusername=doodle\npassword={key}\nrelax_encryption=true\n")
+    vnc = subprocess.Popen(["wayvnc", "-C", str(cfg), "-o", OUTPUT, "-w", "-r", "-f", "30", "127.0.0.1", str(VNC)],
+                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=sys.stderr)
+    srv = Server(key)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    time.sleep(0.5)
+    if vnc.poll() is not None:
+        say(error="The screen sharing didn't start (wayvnc).")
+        return 1
+    say(key=key)
+    try:
+        for _line in sys.stdin:                               # doodled says nothing more: when it goes, this goes
+            pass
+    finally:
+        vnc.terminate()
+        try:
+            vnc.wait(3)
+        except subprocess.TimeoutExpired:
+            vnc.kill()
+        cfg.unlink(missing_ok=True)
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main())

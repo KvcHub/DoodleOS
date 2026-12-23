@@ -1,12 +1,24 @@
-import { $, $$, api, on, ic, esc, fmtBytes, appIcon, followLook, host } from '../../ui/kit.js';
+import { $, $$, api, on, ic, esc, fmtBytes, appIcon, followLook, host, ACCENTS, enterPresses } from '../../ui/kit.js';
 import { PANES, install, powerTop, powerAct, aiMore, aiAct } from './more.js';
 import './more2.js';
+import './more3.js';
+import { soundApps, memoryPart, memoryAct, accessMore, accessAct } from './more4.js';
 import './account.js';
 import './backup.js';
 import './sync.js';
 import './gaming.js';
+import './family.js';
+import './bio.js';
+import './goback.js';
+import './reset.js';
+import './today.js';
+import './phone.js';
+import './help.js';
+import './drop.js';
+import './remotelock.js';
 import { asData } from '../store/themes.js';
 followLook();
+enterPresses($('#pane'));
 
 // ---------------------------------------------------------------- navigation
 const NAV = [
@@ -24,12 +36,58 @@ const KEYWORDS = { wifi: 'network internet vpn ethernet hotspot', bluetooth: 'he
   updates: 'upgrade security', access: 'contrast motion zoom text size', about: 'name version hardware' };
 const TITLES = Object.fromEntries(NAV.flatMap(([, l]) => l.map(([id, t]) => [id, t])));
 
+// Like a Mac: the account at the top, short groups without titles, and the pages people rarely need inside General,
+// Privacy & Security and the others, each with a way back. Search still finds every page.
+const LAYOUT = [
+  ['family'],
+  ['wifi', 'bluetooth', 'phone', 'drop'],
+  ['notifications', 'focus', 'sound'],
+  ['general', 'look', 'access', 'ai', 'privacy'],
+  ['dock', 'windows', 'display', 'widgets'],
+  ['power', 'bio', 'users'],
+  ['keyboard', 'input', 'printers', 'camera', 'gaming'],
+];
+const SUB = {
+  account: ['sync', 'remotelock', 'help'],
+  general: [['about', 'updates', 'storage'], ['time', 'region', 'defaults', 'startup', 'boot'], ['backup', 'goback', 'reset'], ['compat', 'nearby', 'screen2', 'reach', 'files', 'smart', 'fonts'], ['hardware', 'health', 'crash', 'developer']],
+  privacy: ['antivirus', 'appperms', 'boxes', 'netapps', 'today', 'crypt'],
+  look: ['slideshow'], windows: ['rules'], storage: ['cleaner'], users: ['guests'],
+};
+const SUBTOP = new Set(['account', 'privacy', 'general']);
+TITLES.general = 'General';
+const PARENT = {};
+const flat = l => l.flat(2);
+function layout() {                     // every page that has no place yet goes to the end of General
+  const placed = new Set([...flat(LAYOUT), 'account', ...Object.values(SUB).flatMap(flat)]);
+  const rest = Object.keys(TITLES).filter(id => !placed.has(id));
+  if (rest.length) SUB.general.push(rest);
+  for (const [p, l] of Object.entries(SUB)) for (const id of flat(l)) if (!flat(LAYOUT).includes(id) && id !== p) PARENT[id] ??= p;
+}
+const ICONS = () => Object.fromEntries(NAV.flatMap(([, l]) => l.map(([id, , i]) => [id, i])));
+const top = id => { while (PARENT[id]) id = PARENT[id]; return id; };
+function head(id) {
+  const p = PARENT[id];
+  return (p ? `<a class="backto" href="#${p}">${ic('back')} ${esc(TITLES[p])}</a>` : '') + `<h1>${TITLES[id]}</h1>`;
+}
+function links(id) {
+  const l = SUB[id];
+  if (!l) return '';
+  const icons = ICONS(), groups = Array.isArray(l[0]) ? l : [l];
+  return groups.map(g => g.filter(x => TITLES[x]).map(x => `<a class="item link" href="#${x}"><span class="sq">${ic(icons[x] || 'gear')}</span><span class="lbl">${esc(TITLES[x])}</span><span class="chev" aria-hidden="true"></span></a>`).join('')).filter(Boolean).map(h => `<div class="group">${h}</div>`).join('');
+}
+let me = null;
+const meLoad = () => api('sys/account').then(d => { me = d; drawNav(); }).catch(() => {});
 function drawNav() {
-  const f = $('#find').value.trim().toLowerCase(), cur = location.hash.slice(1) || 'wifi';
-  $('#navlist').innerHTML = NAV.map(([sec, list]) => {
-    const items = list.filter(([id, t]) => !f || t.toLowerCase().includes(f) || (KEYWORDS[id] || '').includes(f));
-    return items.length ? `<div class="sec">${sec}</div>` + items.map(([id, t, i]) => `<a href="#${id}" class="${id === cur ? 'on' : ''}"><span class="sq">${ic(i)}</span>${t}</a>`).join('') : '';
-  }).join('');
+  const f = $('#find').value.trim().toLowerCase(), cur = location.hash.slice(1) || 'wifi', on = top(cur), icons = ICONS();
+  const item = id => TITLES[id] ? `<a href="#${id}" class="${id === on ? 'on' : ''}"><span class="sq">${ic(icons[id] || (id === 'general' ? 'gear' : 'gear'))}</span>${TITLES[id]}</a>` : '';
+  if (f) {
+    const hits = Object.keys(TITLES).filter(id => id !== 'general' && (TITLES[id].toLowerCase().includes(f) || (KEYWORDS[id] || '').includes(f)));
+    $('#navlist').innerHTML = hits.map(item).join('') || '<p class="muted small" style="padding:8px 12px">Nothing found</p>';
+    return;
+  }
+  const who = me?.user ? esc(me.user) : 'Sign in';
+  $('#navlist').innerHTML = `<a href="#account" class="acct ${on === 'account' ? 'on' : ''}"><span class="face">${me?.user ? esc(me.user[0].toUpperCase()) : ic('user')}</span><span><b>${who}</b><small>Doodle Account</small></span></a>` +
+    LAYOUT.map(l => `<div class="gap"></div>` + l.map(item).join('')).join('');
 }
 $('#find').addEventListener('input', drawNav);
 $('#find').addEventListener('keydown', e => { if (e.key === 'Enter') { const a = $('#navlist a'); if (a) location.hash = a.getAttribute('href'); } });
@@ -50,7 +108,7 @@ const MIN = [[1, '1 minute'], [2, '2 minutes'], [5, '5 minutes'], [10, '10 minut
 let H = {}, data = {}, busy = false;
 const pane = () => location.hash.slice(1) || 'wifi';
 function err(e) { const p = $('#pane .err') || Object.assign(document.createElement('p'), { className: 'err' }); p.textContent = e.message || String(e); $('#pane').append(p); setTimeout(() => p.remove(), 6000); }
-async function sys(sec, action, extra = {}) { const id = pane(); try { const d = await api('sys/' + sec, { action, ...extra }); if (pane() === id) { data = d; render(); } } catch (e) { err(e); } }
+async function sys(sec, action, extra = {}) { const id = pane(); try { const d = await api('sys/' + sec, { action, ...extra }); if (pane() === id) { data = d; render(true); } } catch (e) { err(e); } }
 
 async function show(quiet) {
   const id = pane();
@@ -58,18 +116,25 @@ async function show(quiet) {
   if (!TITLES[id]) { location.hash = '#wifi'; return; }
   document.title = TITLES[id] + ' · Settings';
   const src = { look: 'settings/look', dock: 'settings/dock', keyboard: 'sys/region' }[id] || 'sys/' + id;
-  if (quiet !== true) $('#pane').innerHTML = `<h1>${TITLES[id]}</h1><div class="row muted"><span class="spin"></span> ${id === 'hardware' ? 'Looking at every part…' : 'Loading…'}</div>`;
-  try { const d = PANES[id] ? await PANES[id].load() : await api(src); if (pane() !== id) return; data = d; } catch (e) { data = {}; $('#pane').innerHTML = `<h1>${TITLES[id]}</h1>`; return err(e); }
+  if (quiet !== true) $('#pane').innerHTML = `${head(id)}<div class="row muted"><span class="spin"></span> ${id === 'hardware' ? 'Looking at every part…' : 'Loading…'}</div>`;
+  try { const d = id === 'general' ? {} : PANES[id] ? await PANES[id].load() : await api(src); if (pane() !== id) return; data = d; } catch (e) { data = {}; $('#pane').innerHTML = head(id); return err(e); }
   if (id === 'keyboard') Object.assign(data, await api('sys/shortcuts').catch(() => ({})));
-  if (id === 'ai') { const [actions, voice, writer] = await Promise.all(['actions', 'voice', 'settings/writer'].map(x => api(x).catch(() => ({})))); Object.assign(data, { actions, voice, writer }); }
+  if (id === 'ai') { const [actions, voice, writer] = await Promise.all(['actions', 'voice', 'settings/writer'].map(x => api(x).catch(() => ({})))); Object.assign(data, { actions, voice, writer, memory: await api('sys/memory').catch(() => null) }); }
+  if (id === 'access') { const [captions, ocr] = await Promise.all(['captions', 'sys/ocr'].map(x => api(x).catch(() => null))); Object.assign(data, { captions, ocr }); }
+  if (id === 'notifications') data.seen = [...new Set(((await api('notifications').catch(() => ({}))).items || []).map(n => n.app))].filter(a => a && !(data.history_skip || []).includes(a)).sort();
+  if (id === 'updates') data.doodle = (await api('dstore/updates').catch(() => ({}))).apps || [];
   if (id === 'dock') data.apps = await api('apps').catch(() => []);
   if (pane() === id) render(true);    // a newer pane may have been chosen meanwhile
 }
+let pressing = false, held = null;
 function render(fresh) {
   const id = pane();
   if (busy && !fresh) return;        // a live refresh waits while someone types into the pane
+  // …and while a button is held down: redrawn now, the button would be gone before it's let go and the click lost
+  if (pressing) { held = held === null ? !!fresh : held || !!fresh; return; }
   const y = $('main').scrollTop;
-  $('#pane').innerHTML = `<h1>${TITLES[id]}</h1>` + (P[id] ? P[id](data) : '');
+  const body = P[id] ? P[id](data) : '', mid = body.includes('<!--links-->');
+  $('#pane').innerHTML = head(id) + (SUBTOP.has(id) && !mid ? links(id) : '') + (mid ? body.replace('<!--links-->', links(id)) : body) + (SUBTOP.has(id) || id === 'general' || mid ? '' : links(id));
   $('main').scrollTop = y;
   H = HANDLERS[id] || {};
 }
@@ -78,6 +143,9 @@ const fire = (k, v, el) => { const f = H[k] || H['*']; if (f) f(v, el, k); };
 $('#pane').addEventListener('change', e => { const el = e.target, k = el.dataset.k; if (!k) return; fire(k, el.type === 'checkbox' ? el.checked : el.value, el); });
 $('#pane').addEventListener('input', e => { const el = e.target; if (el.type === 'range') { el.style.setProperty('--p', ((el.value - el.min) / (el.max - el.min)) * 100 + '%'); if (H[el.dataset.k + ':live']) H[el.dataset.k + ':live'](el.value, el); } });
 $('#pane').addEventListener('click', e => { const el = e.target.closest('button[data-k]'); if (!el) return; fire(el.dataset.k, el.dataset.v, el); });
+let pressT; $('#pane').addEventListener('pointerdown', e => { if (e.button !== 0) return; pressing = true; clearTimeout(pressT); pressT = setTimeout(letGo, 4000); }, true);   // never stuck if the release goes missing
+const letGo = () => { if (!pressing) return; pressing = false; const f = held; held = null; if (f !== null) setTimeout(() => render(f), 0); };   // after the click
+addEventListener('pointerup', letGo, true); addEventListener('pointercancel', letGo, true); addEventListener('blur', letGo);
 
 // ---------------------------------------------------------------- panes
 // "Undo last update": goes back to the snapshot taken before the newest update. Files in Home stay as they are.
@@ -114,9 +182,9 @@ const P = {
         ${x.connected ? `<button class="btn" data-k="bt_disconnect" data-v="${x.mac}">Disconnect</button>` : `<button class="btn${x.paired ? '' : ' primary'}" data-k="bt_connect" data-v="${x.mac}">${x.paired ? 'Connect' : 'Pair'}</button>`}
         ${x.paired ? `<button class="btn ghost" data-k="bt_forget" data-v="${x.mac}" title="Forget">${ic('trash')}</button>` : ''}</div>`).join('') || row('No devices yet', 'Put your device in pairing mode, then search.')) : ''),
   sound: d => group('Output', row('Play sound through', '', sel('out', d.outputs.map(o => [o.id, o.name]), d.outputs.find(o => o.default)?.id)) +
-      row('Volume', '', `${rng('vol', 0, 100, 1, Math.round(d.volume * 100))}`) + row('Mute', '', sw('mute', d.muted))) +
+      row('Volume', '', `${rng('vol', 0, 100, 1, Math.round(d.volume * 100))}`) + row('Mute', '', sw('mute', d.muted)) + row('Start-up sound', 'Plays with the logo, as loud as you left the sound. Silent if it’s muted.', sw('startsound', d.startup !== false))) +
     group('Input', row('Microphone', '', sel('in', d.inputs.map(o => [o.id, o.name]), d.inputs.find(o => o.default)?.id)) +
-      row('Input volume', '', rng('invol', 0, 100, 1, Math.round(d.in_volume * 100))) + row('Mute microphone', '', sw('inmute', d.in_muted))),
+      row('Input volume', '', rng('invol', 0, 100, 1, Math.round(d.in_volume * 100))) + row('Mute microphone', '', sw('inmute', d.in_muted))) + soundApps(d, ui),
   display: d => (d.brightness != null ? group('', row(`${ic('sun')} Brightness`, '', rng('bright', 1, 100, 1, d.brightness))) : '') +
     (d.outputs || []).map(o => group(esc(o.label),
       row('Resolution', '', sel('mode:' + o.name, o.modes.map(m => [`${m.w}x${m.h}@${m.hz}`, `${m.w} × ${m.h}, ${Math.round(m.hz)} Hz${m.preferred ? ' (recommended)' : ''}`]), (m => m && `${m.w}x${m.h}@${m.hz}`)(o.modes.find(m => m.current)))) +
@@ -129,16 +197,21 @@ const P = {
       row('Warmth', '', rng('temp', 2500, 6000, 100, 8500 - d.night_temp))) +
     group('Colour tone', row('All day', 'How the whole screen looks outside of night hours', seg('tone', [[5200, 'Warmer'], [6500, 'Standard'], [7600, 'Cooler']], d.tone))),
   look: d => group('Appearance', row('Style', '', seg('theme', [['light', 'Light'], ['dark', 'Dark'], ['auto', 'Auto']], d.theme)) +
-      `<div class="item"><span class="lbl">Auto switches to dark at 7 pm and back to light at 7 am.</span></div>`) +
+      (d.theme === 'auto' ? row('Dark', d.dark_when === 'sun' ? 'Follows the sun where you are (your weather place, or your time zone)' : '', sel('dark_when', [['sun', 'Sunset to sunrise'], ['fixed', 'At set times']], d.dark_when || 'fixed')) +
+      (d.dark_when === 'sun' ? '' : `<div class="item"><span class="lbl">From</span><input class="field sm" style="min-width:0" type="time" data-k="dark_from" value="${esc(d.dark_from || '19:00')}" aria-label="From"><span class="muted">to</span><input class="field sm" style="min-width:0" type="time" data-k="dark_to" value="${esc(d.dark_to || '07:00')}" aria-label="To"></div>`) : '')) +
     group('Colour', `<div class="item"><div class="accents" role="group" aria-label="Colour">${ACCENTS.map(([c, n]) => `<button data-k="accent" data-v="${c}" style="background:${c}" class="${d.accent === c ? 'on' : ''}" title="${n}" aria-label="${n}" aria-pressed="${d.accent === c}"></button>`).join('')}<label title="Your own colour" class="${ACCENTS.some(a => a[0] === d.accent) ? '' : 'on'}"><input type="color" data-k="accent" value="${esc(d.accent)}" aria-label="Your own colour"></label></div></div>` + row('Themes', 'Colours, wallpapers and icons made by others', '<button class="btn" data-k="themes">Open</button>')) +
     group('Wallpaper', `<div class="wp">${[['glow', 'Sunny glow'], ['sunrise', 'Sunrise'], ['dots', 'Dots'], ['plain', 'Plain']].map(([v, t]) =>
       `<button data-k="wallpaper" data-v="${v}" class="${d.wallpaper === v ? 'on' : ''}" title="${t}" aria-label="${t}"><span style="${WP[v]}"></span></button>`).join('')}</div>` + row('Your own picture', d.wallpaper.startsWith('/') ? esc(d.wallpaper.split('/').pop()) : 'PNG, JPEG or WebP', '<button class="btn" data-k="wp_own">Choose…</button><input type="file" id="wpfile" data-k="wp_file" accept="image/png,image/jpeg,image/webp" hidden>')) +
+    group('Effects', row('Windows and shadows', d.effects === 'auto' && d.light ? esc(d.light_why) + ' So DoodleOS keeps it light and quick.' : 'Automatic turns soft movement and shadows off on old computers', seg('effects', [['auto', 'Automatic'], ['full', 'Full'], ['light', 'Light']], d.effects || 'auto'))) +
     group('Text', row('Text size', '', seg('text_size', [['normal', 'Default'], ['large', 'Large']], d.text_size))),
   dock: d => group('Dock', row('Icon size', '', rng('dsize', 40, 72, 2, d.size)) + row('Hide the Dock automatically', 'It slides up when you move the pointer to the bottom', sw('autohide', d.autohide))) +
     group('Kept in the Dock', (d.pinned || []).map((id, i) => { const a = (d.apps || []).find(x => x.id === id) || { id, name: id }; return `<div class="item">${appIcon(a, 28)}<span class="lbl">${esc(a.name)}</span>
       <button class="btn ghost" data-k="up" data-v="${i}" ${i ? '' : 'disabled'} aria-label="Move up">↑</button><button class="btn ghost" data-k="unpin" data-v="${esc(id)}" aria-label="Remove">${ic('x')}</button></div>`; }).join('') ||
       row('Nothing pinned', 'Right-click an app in All apps to add it.')),
-  notifications: d => group('', row(`${ic('belloff')} Do Not Disturb`, 'Notifications stay quiet until you turn this off', sw('dnd', d.dnd))),
+  notifications: d => group('', row(`${ic('belloff')} Do Not Disturb`, 'Notifications stay quiet until you turn this off', sw('dnd', d.dnd)) +
+      row('Quiet while others see my screen', 'In calls where you share the screen, and while you record it', sw('nq', d.quiet_sharing !== false))) +
+    group('History', row('Keep what came in', 'The bell in the top bar, or Super + N. It stays on this computer', sw('nh', d.history !== false)) +
+      (d.history === false ? '' : (d.history_skip || []).map(a => row(esc(a), 'Isn’t kept', `<button class="btn ghost" data-k="nkeep" data-v="${esc(a)}">Keep again</button>`)).join('') + ((d.seen || []).length ? `<div class="item"><span class="lbl">Don’t keep the ones from</span>${sel('nskip', [['', 'Choose an app…'], ...d.seen.map(a => [a, a])], '')}</div>` : ''))),
   ai: d => {
     const st = d.status || {}, free = d.free_bytes;
     const none = !d.models.some(m => m.installed);
@@ -157,8 +230,8 @@ const P = {
       group('Options', row('Understand pictures and screenshots', 'Downloads a small extra part with each model', sw('vision', d.vision)) +
         row('Free memory when idle after', '', sel('idle', [[60, '1 minute'], [120, '2 minutes'], [300, '5 minutes'], [900, '15 minutes']], d.idle_unload)) +
         row('Let apps use the AI', 'Apps can ask the on-device model for help, never a cloud service', sw('apps_ai', d.apps_may_use_ai))) +
-      aiMore(d, ui) +
-      `<p class="muted small" style="margin:12px 4px">Everything runs on this computer. Nothing you ask is sent anywhere. Models are Google’s Gemma 4 (Apache 2.0 license).</p>`;
+      memoryPart(d.memory, ui) + aiMore(d, ui) +
+      `<p class="muted small" style="margin:12px 4px">Everything runs on this computer. Nothing you ask is sent anywhere. Models are Liquid AI’s LFM2 1.2B (text only) and Google’s Gemma 4 (Apache 2.0 license).</p>`;
   },
   power: d => {
     return powerTop(d, ui) +
@@ -166,7 +239,7 @@ const P = {
       group('Screen and sleep', row('Lock the screen after', '', sel('lock_after_min', MIN, d.lock_after_min)) + row('Turn the screen off after', '', sel('screen_off_min', MIN, d.screen_off_min)) +
         row('Sleep after', '', sel('sleep_after_min', MIN, d.sleep_after_min)) + row('Lock when going to sleep', '', sw('lock_on_sleep', d.lock_on_sleep)));
   },
-  input: d => group('Trackpad', row('Natural scrolling', 'Content moves the way your fingers move', sw('natural_scroll', d.natural_scroll)) + row('Tap to click', '', sw('tap_to_click', d.tap_to_click))) +
+  input: d => group('Trackpad', row('Natural scrolling', 'Content moves the way your fingers move', sw('natural_scroll', d.natural_scroll)) + row('Tap to click', '', sw('tap_to_click', d.tap_to_click)) + row('Gestures', 'Three fingers sideways: the next workspace. Up: all workspaces. Down: the desktop. Pinch with four: all apps', sw('gestures', d.gestures))) +
     group('Pointer', row('Pointer speed', '', rng('pointer_speed', -1, 1, 0.1, d.pointer_speed))),
   keyboard: d => group('Typing', row('Keyboard layout', '', sel('layout', (d.layouts || []).map(l => [l.id, l.name]), d.layout))) +
     (d.app_shortcuts?.length ? group('Shortcuts of your apps', d.app_shortcuts.map(s => row(esc(s.title), esc(s.name) + (s.why ? ' · ' + esc(s.why) : ''),
@@ -189,8 +262,8 @@ const P = {
       a.perms.map(p => row(esc(p.text), esc(p.purpose) + (p.state === 'prompt' ? ' · Asks the first time' : '') + (p.name === 'network' ? ' · Changes apply the next time it opens' : ''),
         p.name === 'files' ? '<span class="muted small">Only files you pick</span>' : sw('sdkperm', p.state === 'granted', `data-app="${esc(a.app)}" data-perm="${esc(p.name)}"`))).join('')).join('')
       || row('None yet', 'Apps made for DoodleOS show what they can use here, and you can switch any of it off.')) +
-    group('Programs you allowed', (d.perms || []).map(p => row(`${esc(p.name)}`, `${{ windows: 'Windows app', mac: 'Mac app' }[p.kind] || 'Program'} · can use: ${p.allow.length ? p.allow.map(a => ({ net: 'internet', docs: 'Documents', devices: 'microphone & camera', x11: 'older display system' }[a])).join(', ') : 'nothing extra'}`,
-      `<button class="btn" data-k="revoke" data-v="${esc(p.key)}">Reset</button>`)).join('') || row('None yet', 'When you open a program from another system, it asks first. Your answers show up here.')) +
+    group('Downloaded programs', (d.perms || []).map(p => row(`${esc(p.name)}`, `${{ windows: 'Windows app', mac: 'Mac app' }[p.kind] || 'Program'} · can use: ${p.allow.length ? p.allow.map(a => ({ net: 'internet', docs: 'Documents', devices: 'camera', mic: 'microphone', x11: 'older display system' }[a])).join(', ') : 'nothing extra'}`,
+      `<button class="btn" data-k="revoke" data-v="${esc(p.key)}">Reset</button>`)).join('') || row('None yet', 'Programs you download ask when they need something. Your answers show up here.')) +
     group('Apps that asked to use the AI', (d.ai_apps || []).map(a => row(esc(a.name), a.allow ? 'Allowed' : 'Not allowed',
       `<button class="btn" data-k="ai_reset" data-v="${esc(a.app)}">Reset</button>`)).join('') || row('None yet', 'Apps ask the first time they want to use the AI on this computer.')) +
     group('Clipboard history', row('Remember what I copy', 'Kept only on this computer. Press Super+V to see it.', sw('clip_on', d.clipboard.enabled)) +
@@ -200,12 +273,12 @@ const P = {
       d.job?.state === 'running' ? '<span class="spin"></span>' : `<button class="btn" data-k="${d.wine ? 'remove_wine' : 'install_wine'}">${d.wine ? 'Remove' : 'Get it now'}</button>`) +
       row('Games', 'Steam, which games work, and the overlay have their own page: Gaming')) +
     group('Mac apps (.app)', row('Mac translator', d.darling ? 'Installed (experimental)' : 'Experimental and not included: most Mac apps with windows can’t run yet. Look for the Linux or web version of the app instead.')) +
-    group('Safety', row('Ask every time', 'Ask for permission each time a program from another system opens, not just the first time', sw('ask_every', d.ask_every_time))),
+    group('Safety', row('Ask every time', 'Downloaded programs forget your answers when you close them, and ask again next time', sw('ask_every', d.ask_every_time))),
   printers: d => group('Your printers', d.printers.length ? d.printers.map(p => row(`${ic('printer')} ${esc(p.name)}`, (p.added ? 'Added on this computer' : 'Found by itself, ready to use') + (p.chosen && d.printers.length > 1 ? ' · print windows start with this one' : ''),
       (p.chosen || d.printers.length < 2 ? '' : `<button class="btn" data-k="pr_choose" data-v="${esc(p.id)}">Use this one</button>`) + `<button class="btn" data-k="pr_test" data-v="${esc(p.id)}">Print a test page</button>`)).join('')
       : row('No printers found yet', 'Turn the printer on and connect it to the same Wi-Fi, or plug it in with a USB cable. Most printers show up here by themselves within a minute.')) +
     (d.jobs.length ? group('Waiting to print', d.jobs.map(j => row(esc(j.printer), 'Page ' + esc(j.id.split('-').pop()), `<button class="btn" data-k="pr_cancel" data-v="${esc(j.id)}">Cancel</button>`)).join('')) : '') +
-    group('', row('Print what you’re looking at', 'Press Super + P in a web page, picture or document.') +
+    group('', row('Scan, or set up a printer step by step', 'Scans paper into a PDF or a picture', '<button class="btn primary" data-k="pr_wizard">Print & Scan…</button>') + row('Print what you’re looking at', 'Press Super + P in a web page, picture or document.') +
       row('Older printers', 'A printer that doesn’t show up may need to be added by hand.', d.manager ? '<button class="btn" data-k="pr_manage">Add a printer</button>' : '<a class="btn" href="#updates">Get the update</a>')),
   defaults: d => group('', Object.entries({ browser: 'Web browser', mail: 'Email', files: 'Files', text: 'Text files', images: 'Pictures', video: 'Videos', music: 'Music', pdf: 'PDFs' }).map(([k, t]) =>
     row(t, '', (d.choices[k] || []).length ? sel('def:' + k, d.choices[k].map(a => [a.id, a.name]), d.current[k]) : '<span class="muted small">No apps installed for this</span>')).join('')),
@@ -224,13 +297,14 @@ const P = {
       (r?.count ? group('What’s new', [...r.system.map(u => row(esc(u.name), `${esc(u.version)}${u.kind === 'security' ? ' · security fix' : ''}`)), ...r.apps.map(a => row(esc(a), 'App update'))].join('')) : '') +
       (ins?.state === 'running' ? `<p class="muted" style="margin:12px 4px">Installing. Keep the computer on. A snapshot is saved first, so this update can be undone if something goes wrong.</p>` : '') +
       (ins?.state === 'done' && ins.result?.reboot ? group('', row('Restart to finish updating', '', '<button class="btn primary" data-k="reboot">Restart</button>')) : '') +
-      (ins?.state === 'error' ? `<p class="err">${esc(ins.error)}</p>` : '') + undoGroup(d);
+      (ins?.state === 'error' ? `<p class="err">${esc(ins.error)}</p>` : '') +
+      fwGroup(d) + (d.doodle?.length ? group('App updates', d.doodle.map(a => row(esc(a.name), `${esc(a.from)} → ${esc(a.to)}`, a.busy ? '<span class="spin"></span>' : `<button class="btn" data-k="dupdate" data-v="${esc(a.id)}">Update</button>`)).join('')) : '') + undoGroup(d);
   },
   access: d => group('Seeing', row('Larger text', '', sw('large', d.text_size === 'large')) + row('Increase contrast', '', sw('high_contrast', d.high_contrast)) +
       row('Zoom', 'Magnifies the whole screen; it follows the mouse', `<span class="kbd">Super + plus</span> <span class="kbd">Super + minus</span>`) +
       row('Mouse pointer', 'Open apps change the next time they start', seg('cursor', [[24, 'Normal'], [32, 'Large'], [48, 'Larger'], [64, 'Huge']], d.cursor))) +
     group('Hearing the screen', row('Screen reader', d.reader_there ? 'Reads out windows, buttons and text as you move through them. Super + Alt + S turns it on or off from anywhere' : 'Orca isn’t installed', sw('reader', d.reader, d.reader_there ? '' : 'disabled'))) +
-    group('Without the keyboard or mouse', row('Voice control', 'Say what to do', `<span class="kbd">Super + Shift + Space</span>`)) + group('Motion', row('Reduce motion', 'Turns off animations', sw('reduce_motion', d.reduce_motion))),
+    group('Without the keyboard or mouse', row('Voice control', 'Say what to do', `<span class="kbd">Super + Shift + Space</span>`)) + group('Motion', row('Reduce motion', 'Turns off animations', sw('reduce_motion', d.reduce_motion))) + accessMore(d, ui),
   antivirus,
   about: d => `<div class="group hero"><span class="big" style="display:grid;place-items:center;width:64px;height:64px;border-radius:18px;background:var(--y);color:#403A1B">${ic('display', 'big')}</span>
       <span class="lbl"><h2>${esc(d.name)}</h2><small class="muted">${esc(d.os)}</small></span></div>` +
@@ -239,6 +313,15 @@ const P = {
       (d.gpu ? row('Graphics', '', esc(d.gpu)) : '') + row('Architecture', '', esc(d.arch)) + row('Kernel', '', esc(d.kernel)) +
       row('Does everything work?', 'Checks every part of this computer', '<button class="btn" data-k="hw">Check this computer</button>')),
 };
+function fwGroup(d) {
+  const f = d.firmware || {}, j = d.fw_job;
+  if (!f.there) return '';
+  const busy = j?.state === 'running';
+  return group('Firmware', (f.updates || []).map(u => row(esc(u.name), `${esc(u.version)} → ${esc(u.to)}${u.text ? ' · ' + esc(u.text) : ''}`, busy ? '<span class="spin"></span>' : `<button class="btn" data-k="fw_update" data-v="${esc(u.id)}">Update</button>`)).join('') +
+    row(f.updates?.length ? 'From the makers of your hardware' : 'Firmware is up to date', `${(f.devices || []).length} part${(f.devices || []).length === 1 ? '' : 's'} of this computer can get firmware updates`, `<button class="btn ghost" data-k="fw_check">Look again</button>`) +
+    (j?.state === 'error' ? `<p class="err">${esc(j.error)}</p>` : '') +
+    (f.restart || (j?.state === 'done' && /restart|reboot/i.test(j.result || '')) ? row('Restart to put the new firmware in', 'Keep it plugged in while it restarts', '<button class="btn primary" data-k="reboot">Restart</button>') : ''));
+}
 function security(x) {
   if (!Object.keys(x).length) return '';
   const st = (good, text) => `<span class="small" style="font-weight:600;color:${good ? 'inherit' : 'var(--danger)'}">${text}</span>`;
@@ -301,9 +384,8 @@ function lookAgain(d) {
 const shares = () => group('Shared folders', `<div class="item"><span class="lbl">Open a shared folder<small>On a Windows PC, a Mac or a NAS. Type its IP address or name, and it opens in Files.</small></span></div>
   <div class="pw on"><input class="field" id="share" placeholder="192.168.1.20" aria-label="Address of the other computer">${sel('share_kind', [['smb', 'Windows, Mac or NAS'], ['sftp', 'SSH (SFTP)'], ['ftp', 'FTP']], 'smb')}<button class="btn" data-k="share_open">Connect</button></div>`);
 const wired = d => (d.connections || []).length ? group('Other connections', d.connections.map(c => row(`${esc(c.name)}`, `${c.type} · ${esc(c.device || '')}`)).join('')) : '';
-const WP = { glow: 'background:radial-gradient(70% 70% at 85% 10%,#F5E636aa,transparent 62%),radial-gradient(60% 60% at 5% 100%,#FFF8A8,transparent 60%),#F2F1E6',
-  sunrise: 'background:linear-gradient(170deg,#FFF8A8,#F2F1E6 55%)', dots: 'background:radial-gradient(circle at 1px 1px,rgba(64,58,27,.18) 1.2px,transparent 0) 0 0/10px 10px,#F2F1E6', plain: 'background:#F2F1E6' };
-const ACCENTS = [['#F5E636', 'Sunny'], ['#FFC46B', 'Apricot'], ['#FFB0A1', 'Coral'], ['#F7B3D2', 'Blossom'], ['#CDBBFF', 'Lilac'], ['#A9CCFF', 'Sky'], ['#9BE3D8', 'Lagoon'], ['#B9E38D', 'Meadow'], ['#E3DCC8', 'Sand']];
+const WP = { glow: 'background:radial-gradient(70% 70% at 85% 10%,color-mix(in srgb,var(--y) 67%,transparent),transparent 62%),radial-gradient(60% 60% at 5% 100%,var(--cream),transparent 60%),#F2F1E6',
+  sunrise: 'background:linear-gradient(170deg,var(--cream),#F2F1E6 55%)', dots: 'background:radial-gradient(circle at 1px 1px,rgba(64,58,27,.18) 1.2px,transparent 0) 0 0/10px 10px,#F2F1E6', plain: 'background:#F2F1E6' };
 function langName(l) { try { const c = l.split('.')[0].replace('_', '-'); return new Intl.DisplayNames([c], { type: 'language' }).of(c) + ` (${c})`; } catch { return l; } }
 
 // ---------------------------------------------------------------- what each control does
@@ -320,8 +402,10 @@ const HANDLERS = {
   },
   bluetooth: { bt_on: v => sys('bluetooth', 'toggle', { on: v }), bt_scan: () => { sys('bluetooth', 'scan'); setTimeout(show, 13000); },
     bt_connect: m => sys('bluetooth', 'connect', { mac: m }), bt_disconnect: m => sys('bluetooth', 'disconnect', { mac: m }), bt_forget: m => sys('bluetooth', 'forget', { mac: m }) },
-  sound: { out: v => sys('sound', 'default', { id: +v }), in: v => sys('sound', 'default', { id: +v }), mute: v => sys('sound', 'mute', { on: v }), inmute: v => sys('sound', 'mute', { on: v, input: true }),
-    vol: v => sys('sound', 'volume', { value: v / 100 }), invol: v => sys('sound', 'volume', { value: v / 100, input: true }) },
+  sound: { out: v => sys('sound', 'default', { id: +v }), in: v => sys('sound', 'default', { id: +v }), mute: v => sys('sound', 'mute', { on: v }), startsound: v => sys('sound', 'startup', { on: v }), inmute: v => sys('sound', 'mute', { on: v, input: true }),
+    vol: v => sys('sound', 'volume', { value: v / 100 }), invol: v => sys('sound', 'volume', { value: v / 100, input: true }),
+    ap_mute: k => { const a = data.apps.find(x => x.key === k); if (a) sys('sound', 'app_mute', { ids: a.ids, on: !a.muted }); },
+    '*': (v, el, k) => { const a = k.startsWith('ap_vol:') && data.apps.find(x => x.key === k.slice(7)); if (a) sys('sound', 'app_volume', { ids: a.ids, value: v / 100 }); } },
   display: {
     bright: v => api('sys/display', { action: 'brightness', value: +v }), 'bright:live': v => { clearTimeout(HANDLERS.t); HANDLERS.t = setTimeout(() => api('sys/display', { action: 'brightness', value: +v }), 50); },
     night: v => sys('display', 'night_light', { night_light: v }), temp: v => sys('display', 'night_light', { night_temp: 8500 - v }), nwhen: v => sys('display', 'night_light', { night_when: v }), tone: v => sys('display', 'night_light', { tone: +v }),
@@ -330,17 +414,18 @@ const HANDLERS = {
       const arg = { mode: { mode: v }, scale: { scale: +v }, rot: { transform: v }, en: { enabled: v } }[what];
       if (arg) sys('display', 'apply', { name, ...arg }); },
   },
-  look: { theme: v => look({ theme: v }), wallpaper: v => look({ wallpaper: v }), text_size: v => look({ text_size: v }), accent: v => look({ accent: v.toUpperCase() }).catch(e => { render(); err(e); }), themes: () => api('act', { act: { type: 'store', id: 'themes' } }),
+  look: { dark_when: v => look({ dark_when: v }), dark_from: v => v && look({ dark_from: v }), dark_to: v => v && look({ dark_to: v }), theme: v => look({ theme: v }), wallpaper: v => look({ wallpaper: v }), text_size: v => look({ text_size: v }), effects: v => look({ effects: v }), accent: v => look({ accent: v.toUpperCase() }).catch(e => { render(); err(e); }), themes: () => api('act', { act: { type: 'store', id: 'themes' } }),
     wp_own: () => $('#wpfile').click(), wp_file: (_v, el) => { const f = el.files[0]; if (f) asData(f).then(x => api('themes/picture', { data: x })).then(show).catch(err); } },
-  access: { cursor: v => sys('access', '', { cursor: +v }), reader: v => sys('access', '', { reader: v }), ...Object.fromEntries([['large', v => ({ text_size: v ? 'large' : 'normal' })], ['high_contrast', v => ({ high_contrast: v })], ['reduce_motion', v => ({ reduce_motion: v })]].map(([k, f]) => [k, v => api('settings/look', f(v)).then(() => show(true)).catch(err)])) },
+  access: { ...accessAct({ err, show }), cursor: v => sys('access', '', { cursor: +v }), reader: v => sys('access', '', { reader: v }), ...Object.fromEntries([['large', v => ({ text_size: v ? 'large' : 'normal' })], ['high_contrast', v => ({ high_contrast: v })], ['reduce_motion', v => ({ reduce_motion: v })]].map(([k, f]) => [k, v => api('settings/look', f(v)).then(() => show(true)).catch(err)])) },
   dock: {
     dsize: v => api('dock', { size: +v }).then(show), autohide: v => api('dock', { autohide: v }).then(show),
     unpin: id => api('dock', { id, pin: false }).then(show),
     up: i => { const p = data.pinned.slice(); i = +i; [p[i - 1], p[i]] = [p[i], p[i - 1]]; api('dock', { pinned: p }).then(show); },
   },
-  notifications: { dnd: v => sys('notifications', '', { on: v }) },
+  notifications: { dnd: v => sys('notifications', '', { on: v }), nq: v => sys('notifications', 'set', { quiet_sharing: v }), nh: v => sys('notifications', 'set', { history: v }),
+    nskip: a => a && sys('notifications', 'set', { history_skip: [...new Set([...(data.history_skip || []), a])] }), nkeep: a => sys('notifications', 'set', { history_skip: (data.history_skip || []).filter(x => x !== a) }) },
   ai: {
-    ...aiAct({ err, show, data: () => data }),
+    ...aiAct({ err, show, data: () => data }), ...memoryAct({ err, show }),
     ai_on: v => api('settings/ai', { enabled: v }).then(show), vision: v => api('settings/ai', { vision: v }), idle: v => api('settings/ai', { idle_unload: +v }),
     apps_ai: v => api('settings/ai', { apps_may_use_ai: v }),
     // Getting a model means wanting the AI: it turns on too (it was off if Setup skipped it).
@@ -382,10 +467,11 @@ const HANDLERS = {
     av_erase: (id, el) => { if (confirm(`Erase “${el.dataset.name}” for good?\n\nEvery byte and its key are overwritten, so it can’t be recovered.`)) sys('antivirus', 'erase', { id }); },
   },
   compat: { install_wine: () => sys('compat', 'install_wine'), remove_wine: () => sys('compat', 'remove_wine'), ask_every: v => sys('compat', 'settings', { ask_every_time: v }) },
-  printers: { pr_choose: id => sys('printers', 'choose', { id }), pr_test: id => sys('printers', 'test', { id }), pr_cancel: id => sys('printers', 'cancel', { id }), pr_manage: () => sys('printers', 'manage') },
+  printers: { pr_wizard: () => api('act', { act: { type: 'app', name: 'scanner', page: '' } }).catch(err), pr_choose: id => sys('printers', 'choose', { id }), pr_test: id => sys('printers', 'test', { id }), pr_cancel: id => sys('printers', 'cancel', { id }), pr_manage: () => sys('printers', 'manage') },
   defaults: { '*': (v, el, k) => k.startsWith('def:') && sys('defaults', '', { kind: k.slice(4), app: v }) },
   storage: { du: () => sys('storage', 'scan'), trash: () => sys('storage', 'empty_trash'), cache: () => sys('storage', 'clear_cache'), unused: () => sys('storage', 'unused_apps') },
-  updates: { check: () => sys('updates', 'check'), install: () => sys('updates', 'install'), reboot: () => api('power', { action: 'restart' }),
+  updates: { fw_check: () => sys('updates', 'fw_check'), fw_update: id => { if (confirm('Update this firmware? Keep the computer plugged in and don’t turn it off. Some firmware is put in at the next restart.')) sys('updates', 'fw_update', { id }); },
+    dupdate: id => { data.doodle.find(a => a.id === id).busy = true; render(); api('dstore/install', { id }).catch(err); }, check: () => sys('updates', 'check'), install: () => sys('updates', 'install'), reboot: () => api('power', { action: 'restart' }),
     undo: name => { if (confirm('Go back to before the last update? Apps and system changes since then are undone; your files stay. You’ll restart afterwards.')) sys('updates', 'undo', { name }); } },
   about: { hw: () => { location.hash = '#hardware'; }, rename: () => sys('about', 'rename', { value: $('#hostname').value }) },
 };
@@ -393,9 +479,10 @@ const HANDLERS = {
 // ---------------------------------------------------------------- live updates
 on('model', d => { if (pane() === 'ai' && data.voice?.models) { const v = data.voice.models.find(x => x.id === d.id); if (v) { v.job = d.job; if (d.job?.state === 'done') show(true); else render(); return; } }
   if (pane() !== 'ai') return; const m = data.models?.find(x => x.id === d.id); if (m) { m.job = d.job; render(); } });
-on('models', () => pane() === 'ai' && show());
-on('job', () => ['bluetooth', 'storage', 'updates', 'compat'].includes(pane()) && show());
-on('sys', d => { if (d.section === 'antivirus' && pane() === 'antivirus') show(); });
+on('models', () => pane() === 'ai' && show(true));
+on('dstore', d => pane() === 'updates' && ['done', 'error'].includes(d.job?.state) && show(true));
+on('job', () => ['bluetooth', 'storage', 'updates', 'compat'].includes(pane()) && show(true));   // quietly: no "Loading…" under the pointer
+on('sys', d => { if (d.section === 'antivirus' && pane() === 'antivirus') show(true); });
 // Doodle Antivirus and App Check work in the background, so their panes keep up by themselves:
 // every second while a scan runs, every few seconds otherwise, redrawn only when something changed.
 const LIVE = { antivirus: d => [d.running, d.realtime, d.updating, d.scan, d.engine?.loaded, d.engine?.busy, d.engine?.definitions_at, d.quarantine?.map(x => x.id), d.events?.[0]?.at],
@@ -406,10 +493,14 @@ setInterval(() => {
   if (!sig || busy || document.hidden || (!data.scan?.running && ++liveTick % 4)) return;
   api(`sys/${id}`).then(d => { if (pane() === id && JSON.stringify(sig(d)) !== JSON.stringify(sig(data))) { data = d; render(); } }).catch(() => {});
 }, 1000);
-on('settings', d => { if ((d.section === 'dock' && pane() === 'dock') || (d.section === 'look' && ['look', 'access'].includes(pane()))) show(); });
+on('settings', d => { if ((d.section === 'dock' && pane() === 'dock') || (d.section === 'look' && ['look', 'access'].includes(pane()))) show(true); });
 // Typing into a field shouldn't be interrupted by a live refresh.
 document.addEventListener('focusin', e => { busy = e.target.matches('#pane input.field, #pane textarea'); });
 document.addEventListener('focusout', () => { busy = false; });
 install({ NAV, KEYWORDS, TITLES, P, HANDLERS, ui, pane, show, ctx: { sys, err, render, show, data: () => data } });
+layout(); meLoad(); on('account', meLoad);
+addEventListener('pane-refresh', () => show(true));
+on('captions', d => pane() === 'access' && 'on' in d && !d.text && d.on !== data.captions?.on && show(true));
+setInterval(() => { if (pane() === 'sound' && !busy && !document.hidden && !$('#pane input[type=range]:active')) api('sys/sound').then(d => { if (pane() === 'sound' && JSON.stringify(d) !== JSON.stringify(data)) { data = d; render(); } }).catch(() => {}); }, 2000);
 drawNav(); show();
 host({ type: 'ready', title: 'Settings' });

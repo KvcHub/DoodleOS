@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Passwords</title>
+<link rel="stylesheet" href="../../ui/kit.css"><link rel="stylesheet" href="../../ui/app.css">
+<style>
+#main{flex:1;display:flex;min-height:0}
+#list{width:300px;border-right:1px solid var(--line);background:var(--bg);overflow:auto;padding:8px;flex:none}
+#list button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:8px 10px;border-radius:11px}#list button:hover{background:var(--hover)}#list button.on{background:var(--y);color:#403A1B}
+#list .l{flex:1;line-height:1.3;overflow:hidden}#list .l b,#list .l small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}#list .l small{opacity:.7;font-size:12px}
+.let{width:34px;height:34px;border-radius:10px;background:var(--chip);display:grid;place-items:center;font-weight:700;flex:none;font-family:var(--f-head);font-size:16px}.on .let{background:rgba(64,58,27,.14)}.let.big{width:56px;height:56px;border-radius:16px;font-size:26px;background:var(--y);color:#403A1B}
+#one{flex:1;overflow:auto;padding:24px 28px}#one>*{max-width:560px}
+.f{display:flex;align-items:center;gap:8px;min-height:52px;padding:8px 14px}.f+.f{border-top:1px solid var(--line)}.f .lbl{flex:1;overflow:hidden}.f .lbl small{display:block;color:var(--soft);font-size:12px}.f .v{user-select:text;word-break:break-all}.mono{font-family:ui-monospace,monospace;font-size:15px}
+.st{display:flex;gap:3px;margin-top:6px}.st i{height:5px;flex:1;border-radius:9px;background:var(--chip)}.st i.f1{background:var(--danger)}.st i.f2{background:#E0A030}.st i.f3,.st i.f4{background:light-dark(#6B8F3C,#B9E38D)}
+.code{font:600 24px ui-monospace,monospace;letter-spacing:.1em}.ring{width:22px;height:22px;border-radius:50%;background:conic-gradient(var(--ink) var(--p),var(--chip) 0);-webkit-mask:radial-gradient(closest-side,transparent 62%,#000 64%)}
+.gate{margin:auto;width:min(420px,90vw);display:flex;flex-direction:column;gap:12px;text-align:center;align-items:center}.gate form{width:100%;display:flex;flex-direction:column;gap:10px}.gate .let svg{width:28px;height:28px}
+.warn{background:var(--cream);color:#403A1B;border-radius:12px;padding:10px 14px;margin-bottom:12px;font-size:13px}
+#find{width:260px}
+</style></head><body>
+<div class="bar" id="bar"></div>
+<div id="main"></div>
+<dialog id="dlg"></dialog>
+<script type="module" src="passwords.js"></script>
+</body></html>

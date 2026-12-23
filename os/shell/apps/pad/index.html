@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Doodle Pad</title>
+<link rel="stylesheet" href="../../ui/kit.css"><link rel="stylesheet" href="../../ui/app.css">
+<style>
+#main{flex:1;display:flex;min-height:0}
+#side{width:190px;border-right:1px solid var(--line);background:var(--bg);overflow:auto;padding:10px;display:flex;flex-direction:column;gap:8px;flex:none}#side.hidden{display:none}
+.pg{border-radius:12px;padding:6px;text-align:left;position:relative;display:block;width:100%;flex:none}.pg:hover{background:var(--hover)}.pg.on{background:var(--y);color:#403A1B}
+.pg .th{display:block;aspect-ratio:8/5;border-radius:8px;background:#fff center/cover;border:1px solid var(--line)}.pg b{display:block;font-weight:500;font-size:13px;margin:4px 4px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pg small{margin:0 4px;font-size:11px;opacity:.7}
+#area{flex:1;position:relative;background:#fff;overflow:hidden;touch-action:none}#area canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}#area textarea{position:absolute;border:1px dashed #403A1B;background:transparent;color:#403A1B;font-family:var(--f-ui);line-height:1.25;resize:none;outline:none;padding:0;overflow:hidden;white-space:pre;min-width:40px}
+.tools{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;align-items:center;gap:2px;padding:7px;border-radius:18px;background:var(--glass);border:1px solid var(--line);box-shadow:0 10px 30px var(--sh);width:max-content;max-width:calc(100% - 24px);flex-wrap:wrap;justify-content:center}
+.tools button{width:33px;height:34px;border-radius:11px;display:grid;place-items:center;flex:none}.tools button:hover{background:var(--hover)}.tools button[aria-pressed=true]{background:var(--y);color:#403A1B}.tools button[disabled]{opacity:.35}
+.tools .sep{width:1px;height:24px;background:var(--line);margin:0 3px}.tools .c i{width:20px;height:20px;border-radius:50%;display:block;box-shadow:inset 0 0 0 1px rgba(0,0,0,.2)}.tools .c[aria-pressed=true]{background:none;box-shadow:inset 0 0 0 2px var(--ink)}.tools .w i{background:currentColor;border-radius:50%;display:block}
+.tools label{width:33px;height:34px;border-radius:11px;display:grid;place-items:center;position:relative;overflow:hidden}.tools label i{width:20px;height:20px;border-radius:50%;background:conic-gradient(#ffb0a1,#f5e636,#b9e38d,#9be3d8,#a9ccff,#cdbbff,#ffb0a1)}.tools label input{position:absolute;inset:0;opacity:0;width:100%;height:100%}
+#name{width:220px;border-color:transparent;background:transparent;font-family:var(--f-head);font-size:18px;font-weight:600}#name:focus{background:var(--field);border-color:var(--ink)}
+#zoom{min-width:58px;font-variant-numeric:tabular-nums}
+</style></head><body>
+<div class="bar"><button class="btn icon ghost" id="pages" aria-label="Pages"></button><input class="field" id="name" maxlength="80" aria-label="Name of the page"><span class="muted small" id="state"></span><span class="grow"></span>
+<select class="field" id="paper" style="width:auto" aria-label="Paper"><option value="plain">Plain paper</option><option value="lines">Lines</option><option value="grid">Squares</option><option value="dots">Dots</option></select>
+<button class="btn" id="zoom" title="Back to 100%">100%</button><button class="btn" id="png">Save as picture</button><button class="btn primary" id="new">New page</button></div>
+<div id="main"><div id="side"></div><div id="area"><canvas id="base"></canvas><canvas id="live"></canvas><div class="tools" id="tools" role="toolbar" aria-label="Drawing"></div></div></div>
+<script type="module" src="pad.js"></script>
+</body></html>

@@ -64,10 +64,16 @@ def api(path):
     with urllib.request.urlopen(req, timeout=5) as r:
         return json.load(r)
 
+def post(path, body):
+    try:
+        urllib.request.urlopen(urllib.request.Request(BASE + "/api/" + path, json.dumps(body).encode(), {"Authorization": "Bearer " + TOKEN, "Content-Type": "application/json"}), timeout=5).close()
+    except OSError:
+        pass
+
 def dock_room(d):
     """How tall the dock's strip is: an app's icon grows and lifts under the pointer and has its name above it. Anything
     less cuts the name off. Clicks beside and above the dock still go to the windows below (its input region)."""
-    return int(int(d.get("size", 52)) * 1.15) + 70
+    return int(int(d.get("size", 52)) * 1.15) + 290             # and the card with an app's windows, up to seven of them
 
 class Surface:
     """One layer-shell window holding one page."""
@@ -90,8 +96,14 @@ class Surface:
         if height:
             self.win.set_default_size(1, height)
         self.view = make_view()
+        if name == "background":
+            self.view.connect("load-changed", lambda _v, ev: ev == WebKit.LoadEvent.FINISHED and GLib.timeout_add(60, mark_ui_ready))
         self.view.get_user_content_manager().connect("script-message-received::doodle", self.on_message)
         self.win.set_child(self.view)
+        # The page isn't always told that the pointer left (it jumps out of the strip, or a window opens under it).
+        motion = Gtk.EventControllerMotion(propagation_phase=Gtk.PropagationPhase.CAPTURE)
+        motion.connect("leave", lambda *_: self.view.evaluate_javascript("window.doodlePointerLeft && doodlePointerLeft()", -1, None, None, None, None, None))
+        self.win.add_controller(motion)
         self.view.load_uri(f"{BASE}/auth?t={TOKEN}&next={urllib.request.quote(f'/surfaces/{name}.html{query}', safe='/')}")
         self.win.set_visible(visible)
 
@@ -115,6 +127,8 @@ class Surface:
             if show:
                 self.view.grab_focus()
                 GLib.idle_add(self.tell_monitor)
+        elif t == "show":                                       # the captions: only there while they're on
+            self.win.set_visible(bool(msg.get("show")))
         elif t == "exclusive":
             LS.set_exclusive_zone(self.win, int(msg.get("px", 0)))
         elif t == "height":
@@ -142,6 +156,17 @@ class Surface:
 
     def destroy(self):
         self.win.destroy()
+
+def mark_ui_ready():
+    xdg = os.environ.get("XDG_RUNTIME_DIR", "")
+    if xdg and os.path.isdir(xdg):
+        try:
+            fd = os.open(os.path.join(xdg, "doodle-ui-ready"), os.O_CREAT | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0), 0o644)
+            os.write(fd, b"1\n")
+            os.close(fd)
+        except OSError:
+            pass
+    return False
 
 def make_view():
     ucm = WebKit.UserContentManager()
@@ -178,10 +203,47 @@ def on_policy(_view, decision, kind):
             return True
     return False
 
+class Corner:
+    """A hot corner: two pixels in the corner of a screen that notice when the pointer rests there (Settings › Window Rules & Corners)."""
+    def __init__(self, app, monitor, which):
+        self.which, self.timer = which, 0
+        self.win = Gtk.Window(application=app, decorated=False)
+        self.win.add_css_class("doodle-corner")               # not quite see-through: GTK never puts up a window with nothing in it
+        LS.init_for_window(self.win)
+        LS.set_namespace(self.win, "doodle-corner")
+        LS.set_layer(self.win, LS.Layer.TOP)
+        LS.set_exclusive_zone(self.win, -1)
+        for c, edge in (("t", LS.Edge.TOP), ("b", LS.Edge.BOTTOM), ("l", LS.Edge.LEFT), ("r", LS.Edge.RIGHT)):
+            if c in which:
+                LS.set_anchor(self.win, edge, True)
+        LS.set_monitor(self.win, monitor)
+        self.win.set_default_size(2, 2)
+        box = Gtk.DrawingArea(content_width=2, content_height=2)
+        self.win.set_child(box)
+        m = Gtk.EventControllerMotion()
+        m.connect("enter", self.enter)
+        m.connect("leave", self.leave)
+        self.win.add_controller(m)
+        self.win.set_visible(True)
+
+    def enter(self, *_):
+        if not self.timer:
+            self.timer = GLib.timeout_add(220, self.fire)
+
+    def leave(self, *_):
+        if self.timer:
+            GLib.source_remove(self.timer)
+            self.timer = 0
+
+    def fire(self):
+        self.timer = 0
+        threading.Thread(target=lambda: post("window/corner", {"corner": self.which}), daemon=True).start()
+        return False
+
 class Shell(Gtk.Application):
     def __init__(self):
         super().__init__(application_id="org.doodleos.Shell", flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
-        self.per_monitor, self.dock, self.overlay = {}, None, None
+        self.per_monitor, self.dock, self.overlay, self.captions, self.corners = {}, None, None, None, []
 
     def do_activate(self):
         if self.overlay:
@@ -189,7 +251,7 @@ class Shell(Gtk.Application):
         self.hold()
         os.environ.pop("GDK_DEBUG", None)
         css = Gtk.CssProvider()
-        css.load_from_string(".doodle-surface, .doodle-surface > * { background: transparent; }")
+        css.load_from_string(".doodle-surface, .doodle-surface > * { background: transparent; } .doodle-corner { background: rgba(128,128,128,.02); }")
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         monitors = Gdk.Display.get_default().get_monitors()
         monitors.connect("items-changed", lambda *_: GLib.timeout_add(300, self.sync_monitors))
@@ -219,6 +281,27 @@ class Shell(Gtk.Application):
             self.dock_monitor = mons[0]
             self.dock = Surface(self, "dock", LS.Layer.TOP, [E.BOTTOM, E.LEFT, E.RIGHT], monitor=mons[0], height=self.dock_height())
             self.apply_dock()
+            if self.captions:
+                self.captions.destroy()
+            self.captions = Surface(self, "captions", LS.Layer.OVERLAY, [E.BOTTOM, E.LEFT, E.RIGHT], monitor=mons[0], height=190, visible=False)
+        self.apply_corners()
+        return False
+
+    def apply_corners(self):
+        for c in self.corners:
+            c.win.destroy()
+        self.corners = []
+        try:
+            want = [k for k, v in api("settings/corners").items() if v and v != "none"]
+        except OSError:
+            return False
+        mons = list(Gdk.Display.get_default().get_monitors())
+        geo = [m.get_geometry() for m in mons]
+        for m, g in zip(mons, geo):
+            for k in want:                                      # only where the desktop really ends: not between two screens
+                x, y = (g.x - 2 if "l" in k else g.x + g.width + 1), (g.y + 2 if "t" in k else g.y + g.height - 2)
+                if not any(o.x <= x < o.x + o.width and o.y <= y < o.y + o.height for o in geo):
+                    self.corners.append(Corner(self, m, k))
         return False
 
     def dock_settings(self):
@@ -251,6 +334,8 @@ class Shell(Gtk.Application):
                                 continue
                             if ev.get("type") == "dock" or (ev.get("type") == "settings" and ev.get("section") == "dock"):
                                 GLib.idle_add(self.apply_dock)
+                            elif ev.get("type") == "settings" and ev.get("section") == "corners":
+                                GLib.idle_add(self.apply_corners)
             except OSError:
                 time.sleep(1)
 

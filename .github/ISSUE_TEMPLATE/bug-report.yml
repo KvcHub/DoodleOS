@@ -1,0 +1,47 @@
+name: Report a problem
+description: Something in DoodleOS doesn't work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for telling us. Issues are public, so leave out passwords, email addresses and anything else that's private.
+        First look at the [known issues](https://doodleos.kvchub.com/help#known) and the [open issues](https://github.com/KvcHub/DoodleOS/issues): it may be there already.
+  - type: input
+    id: version
+    attributes:
+      label: DoodleOS version
+      description: In Settings › About, or `dpkg-query -W doodleos-desktop` in a terminal.
+      placeholder: 2.0.202612151700
+    validations:
+      required: true
+  - type: input
+    id: computer
+    attributes:
+      label: Computer
+      description: The make and model (Settings › About shows it).
+    validations:
+      required: true
+  - type: textarea
+    id: did
+    attributes:
+      label: What you did
+      placeholder: I opened Settings › Wi-Fi and chose my network.
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened, and what you expected
+      description: The exact words of any error help a lot. So does a screenshot (Super + Shift + S).
+    validations:
+      required: true
+  - type: dropdown
+    id: when
+    attributes:
+      label: Since when?
+      options:
+        - Since updating to 2.0
+        - It never worked
+        - It worked, then stopped
+        - Not sure

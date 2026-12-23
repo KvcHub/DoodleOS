@@ -4,32 +4,34 @@
 <title>Log in</title>
 <link rel="stylesheet" href="../ui/kit.css">
 <style>
-:root{color-scheme:dark}
-body{height:100vh;display:grid;grid-template-rows:auto 1fr auto;color:#F2F1E6;overflow:hidden;
-  background:radial-gradient(60% 60% at 85% 6%,rgba(245,230,54,.30),transparent 62%),radial-gradient(50% 50% at 8% 100%,rgba(255,248,168,.10),transparent 60%),#1C1A0C}
+:root{color-scheme:light}
+body{height:100vh;display:grid;grid-template-rows:auto 1fr auto;color:#403A1B;overflow:hidden;
+  background:radial-gradient(60% 60% at 85% 6%,rgba(245,230,54,.55),transparent 62%),radial-gradient(50% 50% at 8% 100%,rgba(255,248,168,.9),transparent 60%),#F2F1E6}
 header{text-align:center;padding-top:12vh}
 #time{font:600 92px/1 var(--f-head);letter-spacing:-.02em}
-#date{color:#bdb79a;font-size:17px;margin-top:8px}
+#date{color:#6b6650;font-size:17px;margin-top:8px}
 main{display:grid;place-items:center;align-content:center;gap:18px;padding-bottom:10vh}
 .av{width:96px;height:96px;border-radius:50%;background:#F5E636;color:#403A1B;display:grid;place-items:center;font:600 40px var(--f-head);overflow:hidden;box-shadow:0 10px 40px rgba(245,230,54,.25)}
 .av img{width:100%;height:100%;object-fit:cover}
 #who{font:600 22px var(--f-head);text-align:center}
 form{display:flex;gap:8px;align-items:center}
-#pw{width:260px;height:42px;border-radius:12px;border:1px solid #37321a;background:rgba(45,41,20,.85);color:#F2F1E6;padding:0 14px;font-size:15px;outline:none}
-#pw:focus{border-color:#F5E636}
+#pw{width:260px;height:42px;border-radius:12px;border:1px solid rgba(64,58,27,.28);background:rgba(255,255,255,.85);color:#403A1B;padding:0 14px;font-size:15px;outline:none}
+#pw:focus{border-color:#403A1B;box-shadow:0 0 0 3px rgba(245,230,54,.7)}
 #go{width:42px;height:42px;border-radius:12px;background:#F5E636;color:#403A1B;display:grid;place-items:center}
 #go .ic{width:20px;height:20px}
-#msg{min-height:20px;color:#ff8a80;font-size:13px;text-align:center}
+#f.open #go{width:auto;padding:0 22px}#f.open #go::before{content:"Start";font-weight:600;margin-right:8px}#f.open #go{display:flex;align-items:center}
+#note{color:#6b6650;font-size:13px;min-height:0}#note:empty{display:none}#pw[hidden]{display:none}
+#msg{min-height:20px;color:#b3261e;font-size:13px;text-align:center}
 .shake{animation:shake .35s}
 @keyframes shake{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
 #people{display:flex;gap:14px;justify-content:center}
-#people button{display:grid;justify-items:center;gap:6px;padding:10px;border-radius:16px;color:#bdb79a;font-size:13px}
-#people button:hover,#people button[aria-pressed=true]{background:rgba(255,255,255,.06);color:#F2F1E6}
+#people button{display:grid;justify-items:center;gap:6px;padding:10px;border-radius:16px;color:#6b6650;font-size:13px}
+#people button:hover,#people button[aria-pressed=true]{background:rgba(64,58,27,.08);color:#403A1B}
 #people .av{width:48px;height:48px;font-size:20px;box-shadow:none}
-footer{display:flex;justify-content:space-between;align-items:center;padding:18px 24px;color:#bdb79a;font-size:13px}
-footer .row button{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;color:#F2F1E6}
-footer .row button:hover{background:rgba(255,255,255,.08)}
-.caps{display:none;color:#F5E636;font-size:12px;text-align:center}.caps.on{display:block}
+footer{display:flex;justify-content:space-between;align-items:center;padding:18px 24px;color:#6b6650;font-size:13px}
+footer .row button{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;color:#403A1B}
+footer .row button:hover{background:rgba(64,58,27,.08)}
+.caps{display:none;color:#403A1B;font-size:12px;text-align:center}.caps.on{display:block}
 </style>
 </head><body>
 <header><div id="time"></div><div id="date"></div></header>
@@ -37,6 +39,7 @@ footer .row button:hover{background:rgba(255,255,255,.08)}
   <div class="av" id="av"></div>
   <div id="who"></div>
   <form id="f" autocomplete="off"><input id="pw" type="password" placeholder="Password" aria-label="Password" autofocus><button id="go" type="submit" aria-label="Log in"></button></form>
+  <div id="note"></div>
   <div class="caps" id="caps">Caps Lock is on</div>
   <div id="msg" role="alert"></div>
   <div id="people"></div>

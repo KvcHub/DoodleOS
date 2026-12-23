@@ -2,6 +2,7 @@
 # Adds "Undo last update" to the start-up menu (press Esc, or hold Shift, while the computer starts).
 # It boots the current kernel with doodle.rollback=SNAPSHOT; the initramfs puts the system from
 # before the newest update back in place and restarts into it. Your files (/home) aren't touched.
+# "Go back an hour" is the same with the hourly restore points.
 set -e
 prefix=/usr
 exec_prefix=/usr
@@ -10,20 +11,27 @@ datarootdir=/usr/share
 
 [ "$(findmnt -no FSTYPE /)" = btrfs ] || exit 0
 [ "$(findmnt -no FSROOT /)" = /@ ] || exit 0
-snap=$(ls -1 /.snapshots 2>/dev/null | grep -E '^[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{6}-before-update$' | sort | tail -n 1)
-[ -n "$snap" ] && [ -d "/.snapshots/$snap" ] || exit 0
 kernels=$(ls /boot/vmlinuz-* 2>/dev/null || true)
 [ -n "$kernels" ] || exit 0
 linux=$(version_find_latest $kernels)
 ver=${linux#/boot/vmlinuz-}
 initrd=/boot/initrd.img-$ver
 [ -f "$initrd" ] || exit 0
-when=$(echo "$snap" | sed -E 's/^([0-9]{4}-[0-9]{2}-[0-9]{2})_([0-9]{2})([0-9]{2}).*/\1 \2:\3/')
-echo "Found update snapshot: $snap" >&2
-echo "menuentry 'Undo last update (go back to $when)' --class doodle --id doodle-undo {"
-prepare_grub_to_access_device "$(${grub_probe} --target=device /boot)" | sed -e 's/^/\t/'
-printf '\techo "Undoing the last update…"\n'
-printf '\tlinux %s root=UUID=%s ro rootflags=subvol=@ %s quiet doodle.rollback=%s\n' \
-	"$(make_system_path_relative_to_its_root "$linux")" "$GRUB_DEVICE_UUID" "$GRUB_CMDLINE_LINUX" "$snap"
-printf '\tinitrd %s\n' "$(make_system_path_relative_to_its_root "$initrd")"
-echo "}"
+entry() {	# title, id, snapshot, words
+	echo "menuentry '$1' --class doodle --id $2 {"
+	prepare_grub_to_access_device "$(${grub_probe} --target=device /boot)" | sed -e 's/^/\t/'
+	printf '\techo "%s"\n' "$4"
+	printf '\tlinux %s root=UUID=%s ro rootflags=subvol=@ %s quiet doodle.rollback=%s\n' \
+		"$(make_system_path_relative_to_its_root "$linux")" "$GRUB_DEVICE_UUID" "$GRUB_CMDLINE_LINUX" "$3"
+	printf '\tinitrd %s\n' "$(make_system_path_relative_to_its_root "$initrd")"
+	echo "}"
+}
+
+snap=$(ls -1 /.snapshots 2>/dev/null | grep -E '^[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{6}-before-update$' | sort | tail -n 1)
+if [ -n "$snap" ] && [ -d "/.snapshots/$snap" ] && [ "$(cat /var/lib/doodle/undone 2>/dev/null)" != "$snap" ]; then	# not undone already
+	when=$(echo "$snap" | sed -E 's/^([0-9]{4}-[0-9]{2}-[0-9]{2})_([0-9]{2})([0-9]{2}).*/\1 \2:\3/')
+	echo "Found update snapshot: $snap" >&2
+	entry "Undo last update (go back to $when)" doodle-undo "$snap" "Undoing the last update…"
+fi
+# Hourly ones (services/keeper): which one is decided in the initramfs, so the menu needn't be written every hour
+entry "Go back an hour" doodle-hour hour "Going back an hour…"

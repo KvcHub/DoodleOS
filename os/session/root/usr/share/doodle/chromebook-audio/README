@@ -1,0 +1,3 @@
+Sound configs for Chromebooks, from https://github.com/WeirdTreeThing/alsa-ucm-conf-cros (commit 109a493, 2026-09-24),
+BSD 3-Clause (LICENSE). Laid over the standard ones by /usr/lib/doodle/chromebook-audio, on Chromebooks only.
+The "overrides" of that project (older Skylake/Apollo Lake Chromebooks) are left out on purpose.

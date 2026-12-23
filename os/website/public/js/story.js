@@ -4,7 +4,7 @@
   const sec = document.getElementById('story');
   if (!sec) return;
   const q = s => sec.querySelector(s), qa = s => [...sec.querySelectorAll(s)];
-  const CMD = 'irm https://doodleos.kvchub.com/install/from-windows.ps1 -OutFile $env:TEMP\\doodleos.ps1\npowershell -ExecutionPolicy Bypass -File $env:TEMP\\doodleos.ps1';
+  const CMD = 'powershell -NoProfile -ExecutionPolicy Bypass -Command "cd ([IO.Path]::GetTempPath()); irm https://doodleos.kvchub.com/install/from-windows.ps1 -OutFile doodleos.ps1; .\\doodleos.ps1"';
   const typed = q('.st-type'), bar = q('.st-dl i'), pct = q('.st-pct'), lines = qa('.st-line'), scenes = qa('.st-scene'), steps = qa('.st-steps li');
   const ibar = q('.st-ibar i'), ipct = q('.st-ipct'), opt = q('.st-opt.keep'), enc = q('.st-enc'), boot = q('.st-boot'), desk = q('.st-desk');
   const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), seg = (p, a, b) => clamp((p - a) / (b - a));

@@ -1,6 +1,6 @@
 # 🎄 DoodleOS: system code · Winter 2026 Holiday Edition
 
-> ❄️ **Happy Holidays from DoodleOS!** Every piece of the desktop, native Rust security core, and on-device Gemma AI integration lives here in plain, readable code.
+> ❄️ **Happy Holidays from DoodleOS!** Every piece of the desktop, native Rust security & boot core, on-device Gemma AI integration, and optional zero-storage cloud relay lives here in plain, readable code.
 
 DoodleOS is Debian 13 with its own desktop on top. We write only the parts that make it different: the
 desktop shell, the system apps, the on-device AI, the installer and the start-up pieces. Everything
@@ -8,10 +8,12 @@ else (kernel, drivers, apps) is Debian's, so it runs what any Linux computer run
 
 * Website (downloads, install guide): https://doodleos.kvchub.com/ (source in `website/public/`)
 * Developer site (App Check, Doodle Signature, SDK, AI API): https://doodleos-dev.kvchub.com/ (source in `website/dev/`)
-* Source code, for anybody to read: https://github.com/Kvc899/DoodleOS (`packaging/publish-github.sh source`)
+* Optional zero-storage cloud & community App Store: https://doodleos-cloud.kvchub.com/ (source in `services/cloud/`)
+* SwitchToDoodleOS helper (**Bring Your Things**): https://doodleos-switch.kvchub.com/ (source in `switch/`)
+* Source code, for anybody to read: https://github.com/KvcHub/DoodleOS (`packaging/publish-github.sh source`)
 * License: [DoodleOS Personal License](LICENSE): free for personal use, changing and sharing; nothing commercial; the name and
   artwork aren't included. `antivirus/`, the fonts and `session/protocols/` have their own
-* Downloads: https://github.com/Kvc899/DoodleOS/releases (the ISOs, their checksums and the no-USB scripts)
+* Downloads: https://github.com/KvcHub/DoodleOS/releases (the ISOs, their checksums and the no-USB scripts)
 * Installing: [docs/INSTALL.md](docs/INSTALL.md)
 * Making apps, including a browser, and using the built-in AI: [docs/APPS.md](docs/APPS.md)
 * New to coding? Make your first app, then change DoodleOS itself: [docs/CODING.md](docs/CODING.md)
@@ -29,11 +31,14 @@ os/
 │   ├── bin/doodle-windows    Open-window list for the dock and top bar (wlr-foreign-toplevel); also presses
 │   │                         Ctrl+P and Ctrl+V for Super + P and the clipboard history (virtual-keyboard)
 │   ├── bin/doodlectl         Keyboard shortcuts and scripts talk to the shell through this
+│   ├── labwc/                Our additions to the window manager labwc (GPL-2.0): animations, trackpad gestures
 │   └── root/                 Files installed as-is: labwc config, systemd units, themes, polkit policy,
 │                             firewall, kernel hardening, "undo update" boot pieces
 ├── shell/                    The UI (HTML/JS/CSS, no framework)
-│   ├── surfaces/             Bar, dock, background, overlay
-│   ├── apps/                 Settings (22 panes), App Store (Flathub), Setup, Installer
+│   ├── surfaces/             Bar, dock, background, overlay, widgets
+│   ├── apps/                 Settings (59 panes), App Store (Flathub + .doodle publishing), Photos, PDF Editor,
+│   │                         Jobs, Calendar, Passwords, Doodle Pad, Maps, Print & Scan, Older Versions,
+│   │                         Bring Your Things, Phone, Notes, Music, Clock, Weather, Trim Video, Setup, Installer
 │   ├── greeter/              Login screen page
 │   └── ui/                   Shared kit: icons, styles, API client, live events
 ├── rust/                     The parts that guard the system, in Rust (doodleos-core package)
@@ -43,6 +48,8 @@ os/
 │   ├── open/                 doodle-open: opens any program (Linux, AppImage, Windows via Wine, Mac via
 │   │                         Darling) in a bubblewrap sandbox, after the antivirus and App Check
 │   ├── avd/                  doodle-avd: Doodle Antivirus (real-time watcher, scans, encrypted quarantine)
+│   ├── splash/               boot-splash: flicker-free Plymouth-to-Wayland handoff & LUKS passphrase helper
+│   ├── crypto/               doodle-crypto: native OpenSSL scrypt, PBKDF2-SHA256 & AES-256-GCM zero-storage crypto
 │   └── common/               Shared: paths, JSON, sockets, ChaCha20 vault and secure erase
 ├── antivirus/                Doodle Antivirus engines, sandboxed with seccomp + Landlock
 │   ├── doodle-avscan.c       ClamAV (libclamav, GPL-2.0) with its 3.6 million signatures
@@ -53,8 +60,14 @@ os/
 │   ├── install/              The one-line installers for those systems (served by the developer site)
 │   └── build-wheel.py        Packs the SDK for them: one Python wheel for all three
 ├── services/
-│   ├── doodled/              The desktop's brain (Python, standard library only): settings, search,
-│   │                         apps, windows, clipboard, permissions, App Check, App Store, models
+│   ├── doodled/              The desktop's brain (Python 3.12+, standard library only): settings, search,
+│   │                         apps, windows, clipboard, permissions, App Check, App Store, models, actions,
+│   │                         Focus, Nearby Share, Doodle Drop, Phone link, Remote Lock
+│   ├── cloud/                Optional zero-storage Cloudflare Worker (run-local.sh starts it for testing):
+│   │                         Doodle Drop, Remote Help, phones away from home, Remote Lock, Family, community App Store
+│   ├── bio/                  Fingerprint and on-device face liveness unlock service
+│   ├── family/               Parental screen-time, bedtime and app approval enforcement
+│   ├── keeper/               Hourly Btrfs system restore points (Go Back) and Older Versions of files
 │   ├── installer/            doodle-install: partitions, copies, sets up encryption and GRUB (runs as root)
 │   └── notary/               The Doodle Signature server: scans apps sent by developers, signs clean ones
 │       │                     (private: not in the public source, and nothing on a computer needs it)
@@ -62,6 +75,8 @@ os/
 │       │                     builds it, publish.sh puts it online and refuses any paid plan)
 │       ├── yara/             Builds the YARA rules it scans with, keeping only rule sets whose licenses allow it
 │       └── hf-space/         Runs the notary as a Hugging Face Space (needs HF PRO; make-space.sh builds it; not deployed)
+├── phone/                    Doodle Phone Connect: the page phones open in their browser (phone/web)
+├── switch/                   SwitchToDoodleOS: moves files, photos, music, fonts & bookmarks from Windows/Mac/Linux
 ├── packaging/                Builds the .deb packages, the AI engine, icons, start-up screen; VM helpers
 ├── build/                    Builds the ISOs (live-build) for amd64 and arm64
 ├── install/                  Install without a USB stick: from Windows, from Linux
@@ -148,7 +163,7 @@ amd64 parts through Rosetta):
 ```sh
 packaging/sync-to-vm.sh                                     # copy the sources into the VM
 limactl shell doodle-build -- sudo OUT=~/doodle/out bash ~/doodle/os/build/build-all.sh all
-# → doodleos-1.05-amd64.iso, doodleos-1.05-arm64.iso (+ .sha256), and the .deb packages
+# → doodleos-2.0-amd64.iso, doodleos-2.0-arm64.iso (+ .sha256), and the .deb packages
 ```
 
 Pieces on their own:
@@ -162,7 +177,7 @@ Pieces on their own:
 
 Trying the desktop in the VM without building an ISO: install `doodleos-desktop`, then
 `packaging/vm-session.sh` runs a real session on a virtual screen, and `vm-session.sh shot FILE` takes a screenshot.
-The UI alone also runs in a browser on a Mac or any Linux: `DOODLE_DEV=1 DOODLE_HOME=$PWD/try DOODLE_PORT=8642 python3
+The UI alone also runs in a browser on a Mac or any Linux (requires Python 3.12+): `DOODLE_DEV=1 DOODLE_HOME=$PWD/try DOODLE_PORT=8642 python3
 services/doodled/doodled.py`, then open http://127.0.0.1:8642/dev.html. [docs/CODING.md](docs/CODING.md) shows how to start.
 
 ## Pushing an update
@@ -200,9 +215,8 @@ packaging/publish-github.sh source          # the source people can read: leaves
                                  # private, and stops if something looks like a secret (publish-source.sh --local DIR to look)
 packaging/publish-github.sh downloads DIR   # checks the ISOs in DIR and uploads them with their .sha256 and the no-USB
                                  # scripts as release v$RELEASE (both need ~/.config/doodleos-github/token)
-website/publish-site.sh          # fills the website's sizes and checksums from what is on GitHub, and
-                                 # publishes it to doodleos.kvchub.com and the developer site to
-                                 # doodleos-dev.kvchub.com (two Cloudflare Workers, via wrangler)
+website/publish-site.sh all      # fills the website's sizes and checksums from what is on GitHub, and publishes the
+                                 # websites (each a Cloudflare Worker, via wrangler). One alone: publish-site.sh guides
 packaging/publish-updates.sh     # so computers installed from older ISOs get the same packages
 ```
 
@@ -210,10 +224,17 @@ Before December 2026 the downloads and the source were on Hugging Face (`publish
 They aren't any more, so a copy of an install script from before the move needs replacing with the one on the website. When `RELEASE` changes, change
 the address in `install/from-windows.ps1`, `install/from-linux.sh` and `DOWNLOADS_URL` too: it has the version in it.
 
-The no-USB scripts download `doodleos-1.05-ARCH.iso` from GitHub by themselves and check it against its
+The no-USB scripts download `doodleos-2.0-ARCH.iso` from GitHub by themselves and check it against its
 `.sha256`. The website also serves them at `/install/from-windows.ps1` and `/install/from-linux.sh`, which is
-what its install instructions use. `website/publish-site.sh --local DIR` builds both sites into `DIR/main` and
-`DIR/dev` to look at first. The developer site shares the main site's styles, fonts and App Check demo; its
+what its install instructions use. `website/publish-site.sh --local DIR` builds them into `DIR/main`, `DIR/dev`
+and `DIR/sites/NAME` to look at first.
+
+Every part is a website of its own, so changing one can't break another: `main` (doodleos.kvchub.com), and at
+doodleos-NAME.kvchub.com `dev`, `phone`, `academy`, `guides` (`docs/`), `blog`, `help`, `drop`, plus `switch`
+(`website/switch`), `cloud` (the accounts, `services/cloud/deploy.sh`) and `updates` (`packaging/publish-updates.sh`).
+`website/split.py` takes the built main site apart and gives each its own copy of what it uses; the old addresses
+(`/docs/…`, `/blog/…`, `/phone/…`) lead to the new ones. The bar with a picture for each is in `website/sites.py`.
+ The developer site shares the main site's styles, fonts and App Check demo; its
 package explorer shows a real package (`website/dev/pkg.js`, made from the `ai` template with a throwaway key).
 
 The SDK for Mac, Windows and other Linux systems is part of the developer site: `publish-site.sh` builds it and puts it in
@@ -280,7 +301,7 @@ automatic updater installs it after taking a snapshot (so Undo last update works
 The real source is online at `https://doodleos-updates.kvchub.com/` (signed, served by Cloudflare). The live
 session of the published arm64 ISO fetches it with the signature checked.
 
-Downloads: both ISOs are on https://github.com/Kvc899/DoodleOS/releases. The SHA-256 that GitHub reports for each
+Downloads: both ISOs are on https://github.com/KvcHub/DoodleOS/releases. The SHA-256 that GitHub reports for each
 matches its `.sha256`. The website (https://doodleos.kvchub.com/) links to them and serves the no-USB scripts;
 its screenshots come from the live session (grim).
 

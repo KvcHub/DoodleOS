@@ -29,6 +29,8 @@ h1{margin-bottom:4px}h2{margin:26px 0 12px}
 .note{margin-top:28px;padding:14px 16px;border-radius:16px;background:var(--chip);display:flex;gap:12px;align-items:center}
 .ring{--p:0;width:28px;height:28px;border-radius:50%;background:conic-gradient(var(--y) calc(var(--p)*1%),var(--chip) 0);display:inline-grid;place-items:center}
 .ring::after{content:"";width:20px;height:20px;border-radius:50%;background:var(--raise)}
+.ring.busy{background:none}.ring.busy::after{content:none}
+.item[data-app]{cursor:pointer}.step code{display:block;font-size:12.5px;padding:4px 9px;border-radius:8px;background:var(--chip);user-select:all}.step code+code{margin-top:5px}.note .lbl{flex:1}
 .stars{color:var(--star,#C79A00);letter-spacing:1px;white-space:nowrap}[data-theme=dark] .stars{--star:#F5E636}.rate button{background:none;border:0;font-size:26px;line-height:1;padding:2px;color:var(--soft);cursor:pointer}.rate button.on{color:#E0B400}
 .rev{padding:14px 0;border-top:1px solid var(--line)}.rev p{margin:6px 0 0;max-width:72ch;white-space:pre-wrap}.perm{margin:0;padding-left:20px}
 .empty{padding:40px 0;color:var(--soft)}

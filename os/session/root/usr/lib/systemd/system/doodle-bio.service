@@ -1,0 +1,26 @@
+[Unit]
+Description=DoodleOS fingerprint and face
+Requires=doodle-bio.socket
+After=doodle-bio.socket systemd-tmpfiles-setup.service
+
+[Service]
+ExecStart=/usr/lib/doodle/doodle-bio
+StateDirectory=doodle/bio
+StateDirectoryMode=0700
+ReadWritePaths=/run/doodle-bio
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+NoNewPrivileges=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+DevicePolicy=closed
+DeviceAllow=char-video4linux rw
+DeviceAllow=char-media rw
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_KILL CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE CAP_CHOWN CAP_FOWNER CAP_AUDIT_WRITE
+LimitCORE=0
+# what people unlocked is lost when it restarts, so an update lets it finish by itself
+TimeoutStopSec=5

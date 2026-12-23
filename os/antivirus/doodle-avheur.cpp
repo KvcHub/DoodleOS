@@ -823,7 +823,12 @@ static string verdict(const char *path) {
 }
 
 int main(int argc, char **argv) {
-    doodle_lockdown(nullptr, 1ull << 30);
+    // Without the cage it doesn't open a single file (see sandbox.h): Doodle Antivirus shows the engine as off instead.
+    if (doodle_lockdown(nullptr, 1ull << 30) != 0) {
+        printf("{\"ready\":false,\"error\":\"couldn't lock itself down (seccomp), so it won't open files\"}\n");
+        fflush(stdout);
+        return 2;
+    }
     if (argc > 1) {
         for (int i = 1; i < argc; i++) {
             string o = "{\"path\":";

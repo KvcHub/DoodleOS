@@ -8,6 +8,7 @@ packaging/release.conf. Inside, everything sits beside the command (see PORTABLE
   doodle_sdk/cli.py, doodlepkg.py, preview/, data/{templates,runtime,ui,notary-keys,notary.conf,SDK.md,VERSION}"""
 import base64
 import hashlib
+import os
 import re
 import sys
 import zipfile
@@ -19,7 +20,8 @@ SKIP = {"__pycache__", ".DS_Store"}
 
 
 def conf(name):
-    m = re.search(rf"^{name}=(.*)$", (OS / "packaging" / "release.conf").read_text(encoding="utf-8"), re.M)
+    path = os.environ.get("DOODLE_RELEASE_CONF") or OS / "packaging" / "release.conf"     # release-2.0.conf for 2.0
+    m = re.search(rf"^{name}=(.*)$", Path(path).read_text(encoding="utf-8"), re.M)
     return m.group(1).strip() if m else ""
 
 

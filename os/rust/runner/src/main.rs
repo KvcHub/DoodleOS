@@ -17,7 +17,7 @@
 //! llama-server listens on doodled port + 2 with the session token, for this program only. It parses model
 //! files and pictures, so it runs in a Landlock sandbox: it can read the system and the models, use the GPU,
 //! and listen on its port; it can't read the person's files or connect anywhere.
-use doodle_common::{http, landlock, paths, peer, settings};
+use doodle_common::{http, landlock, paths, peer, settings, vault};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::os::unix::fs::PermissionsExt;
@@ -39,6 +39,7 @@ struct Model {
 struct Runner {
     embedder: Option<Arc<Runner>>, // the chat runner has one; the embedder itself doesn't
     token: String,
+    backend_token: String,
     doodled: u16,
     backend: u16,
     run: PathBuf,
@@ -46,6 +47,15 @@ struct Runner {
     slot: Mutex<()>, // one generation at a time; others wait their turn
     active: AtomicUsize,
     last: AtomicU64,
+}
+
+fn new_backend_token() -> String {
+    let mut b = [0u8; 32];
+    if vault::random(&mut b).is_err() {
+        log("failed to draw random bytes for backend key");
+        std::process::exit(1);
+    }
+    b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
 fn now() -> u64 {
@@ -136,12 +146,16 @@ fn want_embedder() -> Result<(PathBuf, Option<PathBuf>), String> {
 }
 
 impl Runner {
+    fn scratch_dir(&self) -> PathBuf {
+        self.run.join(if self.embedder.is_none() { "embed-tmp" } else { "llama-tmp" })
+    }
+
     fn healthy(&self) -> bool {
         let Ok(mut s) = TcpStream::connect_timeout(&([127, 0, 0, 1], self.backend).into(), Duration::from_secs(1)) else {
             return false;
         };
         let _ = s.set_read_timeout(Some(Duration::from_secs(2)));
-        if write!(s, "GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n").is_err() {
+        if write!(s, "GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {}\r\nConnection: close\r\n\r\n", self.backend_token).is_err() {
             return false;
         }
         let mut r = BufReader::new(s);
@@ -149,7 +163,7 @@ impl Runner {
     }
 
     /// The sandbox for llama-server, prepared here so the child only has to apply it.
-    fn sandbox(&self, model: &Path) -> Option<landlock::Ruleset> {
+    fn sandbox(&self, model: &Path, scratch: &Path) -> Option<landlock::Ruleset> {
         let mut rs = match landlock::Ruleset::new(true) {
             Ok(r) => r,
             Err(e) => {
@@ -169,7 +183,7 @@ impl Runner {
             (model.parent().map(Path::to_path_buf).unwrap_or_default(), landlock::READ),
             (home.join(".local/share/vulkan"), landlock::READ),
             (cache, landlock::ALL),
-            ("/tmp".into(), landlock::ALL),
+            (scratch.to_path_buf(), landlock::ALL),
         ];
         for (p, a) in rules {
             if let Err(e) = rs.allow(&p, a) {
@@ -193,9 +207,16 @@ impl Runner {
                 return Ok(());
             }
             stop(&mut m);
+            if TcpStream::connect_timeout(&([127, 0, 0, 1], self.backend).into(), Duration::from_millis(150)).is_ok() {
+                return Err("The AI couldn’t start because its local port is busy. Try again in a moment.".into());
+            }
+            let scratch = self.scratch_dir();
+            let _ = std::fs::create_dir_all(&scratch);
+            let _ = std::fs::set_permissions(&scratch, std::fs::Permissions::from_mode(0o700));
             let mut cmd = Command::new(server_bin());
-            cmd.arg("-m").arg(&target.0)
-                .args(["--host", "127.0.0.1", "--port", &self.backend.to_string(), "--api-key", &self.token, "--no-webui"]);
+            cmd.env("TMPDIR", &scratch)
+                .arg("-m").arg(&target.0)
+                .args(["--host", "127.0.0.1", "--port", &self.backend.to_string(), "--api-key", &self.backend_token, "--no-webui"]);
             if embed {
                 // Eight texts of up to 512 tokens at a time, on half of the processor so the desktop stays quick.
                 let threads = std::thread::available_parallelism().map(|n| (n.get() / 2).clamp(1, 8)).unwrap_or(2).to_string();
@@ -208,7 +229,7 @@ impl Runner {
             }
             let logf = std::fs::OpenOptions::new().create(true).append(true).open(self.run.join("runner.log")).map_err(|e| e.to_string())?;
             cmd.stdout(Stdio::from(logf.try_clone().map_err(|e| e.to_string())?)).stderr(Stdio::from(logf)).stdin(Stdio::null());
-            let sandbox = self.sandbox(&target.0);
+            let sandbox = self.sandbox(&target.0, &scratch);
             if let Some(rs) = &sandbox {
                 let fd = rs.raw_fd();
                 // SAFETY: only system calls between fork and exec.
@@ -327,7 +348,10 @@ impl Runner {
                 who.active.fetch_add(1, Ordering::SeqCst);
                 let res = {
                     let _turn = who.slot.lock().unwrap();
-                    who.ensure_loaded().and_then(|_| who.proxy(p, &req.body, w).map_err(|e| format!("The AI stopped unexpectedly ({e}).")))
+                    who.ensure_loaded().and_then(|_| who.proxy(p, &req.body, w).map_err(|e| {
+                        log(&format!("proxy error: {e}"));
+                        "The AI stopped unexpectedly. Try asking again.".to_string()
+                    }))
                 };
                 if let Err(msg) = res {
                     let _ = http::error(w, 503, &msg);
@@ -346,7 +370,7 @@ impl Runner {
         let mut b = TcpStream::connect(("127.0.0.1", self.backend))?;
         b.set_read_timeout(Some(Duration::from_secs(900)))?;
         write!(b, "POST {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nAuthorization: Bearer {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-               self.token, body.len())?;
+               self.backend_token, body.len())?;
         b.write_all(body)?;
         let mut r = BufReader::new(b);
         let head = http::read_response_head(&mut r)?;
@@ -435,6 +459,7 @@ fn main() {
     let embedder = Arc::new(Runner {
         embedder: None,
         token: token.clone(),
+        backend_token: new_backend_token(),
         doodled,
         backend: doodled + 4,
         run: run.clone(),
@@ -450,6 +475,7 @@ fn main() {
     let runner = Arc::new(Runner {
         embedder: Some(embedder),
         token,
+        backend_token: new_backend_token(),
         doodled,
         backend: doodled + 2,
         run,

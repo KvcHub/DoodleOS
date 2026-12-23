@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Best Lightweight Linux OS for 4 GB Chromebooks (2026) · DoodleOS Blog</title>
+<meta name="description" content="Running Linux on an older 4 GB Chromebook? Compare the best lightweight options and see how DoodleOS runs smoothly with optional LFM2 1.2B local AI.">
+<meta name="theme-color" content="#F2F1E6">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="canonical" href="%%SITE%%/blog/best-linux-for-4gb-chromebooks.html">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/blog/blog.css">
+<link rel="stylesheet" href="/spotlight.css">
+<script src="/js/doodle.js" defer></script>
+</head>
+<body>
+<div class="blog-prog" id="prog" aria-hidden="true"></div>
+<header class="top"><div class="wrap"><a class="brand" href="/"><img src="/img/logo.svg" alt="" width="34" height="34">DoodleOS</a><nav aria-label="Site"><a href="/docs/">Docs</a><a href="/blog/" aria-current="true">Blog</a><a href="/hardware">Hardware</a><a href="%%CLOUD%%/">Account</a><a href="%%DEV%%/" class="ext">Developers</a></nav><a class="btn sun small" href="/#download">Download</a></div></header>
+<main id="main" class="art-wrap">
+  <a class="art-back" href="/blog/">← Back to Blog</a>
+  <header class="art-head">
+    <span class="eyebrow">For Everyone · Chromebooks</span>
+    <h1>Best Lightweight Linux OS for 4 GB Chromebooks (2026)</h1>
+    <div class="art-meta"><span>5 min read</span><span>·</span><span>4 GB RAM friendly</span></div>
+  </header>
+  <article class="art-body">
+    <p class="lead-p">Millions of Chromebooks still work great physically even after Google stops sending ChromeOS updates. With 4 GB of RAM and a modest 2- or 4-core CPU, you need a Linux OS that stays light on memory, includes Chromebook audio fixes, and doesn’t drown the laptop in background services.</p>
+
+    <h2>What matters on a 4 GB Chromebook</h2>
+    <ul>
+      <li><strong>Low idle memory:</strong> A Wayland compositor like <code>labwc</code> leaves far more RAM free for browser tabs than heavy desktop suites.</li>
+      <li><strong>Built-in Chromebook audio support:</strong> Many Intel Chromebooks (Comet Lake, Jasper Lake, Alder Lake-N) stay silent on generic Linux installs without UCM2 profiles and SOF tuning.</li>
+      <li><strong>Compressed swap (zram):</strong> Keeps multitasking smooth when you open lots of tabs on 4 GB of RAM.</li>
+      <li><strong>Optional, tiny local AI:</strong> Most desktop AI models are far too big for 4 GB laptops.</li>
+    </ul>
+
+    <h2>Top options compared</h2>
+    <ul>
+      <li><strong>DoodleOS (Debian 13 + labwc):</strong> Built specifically to feel modern and light on 4 GB machines. Ships with automatic Chromebook audio setup (<code>doodle-chromebook-audio</code>), <code>zram</code>, App Check sandboxing, hourly Btrfs undo (<strong>Go Back</strong>), and optional <strong>LFM2 1.2B</strong> (0.7 GB, text-only) auto-recommended for 4 GB and 2-core laptops.</li>
+      <li><strong>Linux Mint XFCE:</strong> Familiar Windows-like layout and very reliable, though Chromebook audio often needs manual scripts.</li>
+      <li><strong>Debian 13 XFCE:</strong> Rock-solid and minimal, best if you enjoy configuring everything yourself.</li>
+      <li><strong>Fedora Workstation:</strong> Up-to-date kernels, though GNOME uses more RAM at idle on 4 GB devices.</li>
+    </ul>
+
+    <h2>Why LFM2 1.2B changes the game on 4 GB RAM</h2>
+    <p>Older Chromebooks struggle with 3–5 GB language models that take a minute just to answer a short prompt. DoodleOS automatically recommends <strong>Liquid AI’s LFM2 1.2B</strong> (a 0.7 GB download) whenever it detects less than 5.5 GB of RAM or 2 or fewer CPU cores. It stays completely optional and unloads from memory automatically when idle.</p>
+
+    <h2>Ready to try it?</h2>
+    <p>Check your hardware on the <a href="/hardware">Hardware compatibility page</a>, then <a href="/#download">download DoodleOS</a> (both <code>amd64</code> and <code>arm64</code> images are free with no account required).</p>
+  </article>
+</main>
+<footer><div class="wrap"><div><a class="brand" href="/"><img src="/img/logo.svg" alt="" width="30" height="30">DoodleOS</a><p class="about">A friendly, free operating system built on Debian 13.</p></div><div><h4>Get it</h4><ul><li><a href="/#download">Download</a></li><li><a href="/docs/install">Install guide</a></li><li><a href="/hardware">Hardware</a></li><li><a href="/press">Press &amp; creator kit</a></li></ul></div><div><h4>Learn</h4><ul><li><a href="/docs/">Documentation</a></li><li><a href="/blog/">Blog</a></li><li><a href="%%SOURCE%%" target="_blank" rel="noopener">GitHub</a></li></ul></div></div></footer>
+<script src="/blog/blog.js" defer></script>
+</body>
+</html>

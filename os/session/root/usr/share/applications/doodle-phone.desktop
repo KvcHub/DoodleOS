@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Phone
+Comment=Send files to your phone, share the clipboard, or make it ring
+Exec=doodle-app phone
+Icon=doodle-phone
+Categories=Utility;Network;
+Keywords=android;iphone;connect;link;qr;files;clipboard;find;ring;
+StartupWMClass=org.doodleos.Phone
+StartupNotify=true

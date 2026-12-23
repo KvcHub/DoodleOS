@@ -12,7 +12,7 @@ from pathlib import Path
 
 import store
 
-ISSUES = "https://github.com/Kvc899/DoodleOS/issues/new"
+ISSUES = "https://github.com/KvcHub/DoodleOS/issues/new"
 
 def _run(*a, timeout=15):
     try:
@@ -154,7 +154,12 @@ def submit(b):
     """Opens the browser with the report filled in. The person reads it and sends it, or doesn't."""
     from urllib.parse import urlencode
     d = check()
-    url = ISSUES + "?" + urlencode({"title": f"Hardware: {d['model']}", "labels": "hardware", "body": report(d, str(b.get("notes", "")))})
+    broken = [c["name"] for c in d["checks"] if c["state"] in ("bad", "warn")]
+    if b.get("problem") and broken:   # something doesn't work: a bug report that says what, so it can be fixed
+        title, labels = f"Not working on {d['model']}: {', '.join(broken)}", "hardware,bug"
+    else:
+        title, labels = f"Hardware: {d['model']}", "hardware"
+    url = ISSUES + "?" + urlencode({"title": title, "labels": labels, "body": report(d, str(b.get("notes", "")))})
     if not store.DEV:
         subprocess.Popen(["xdg-open", url], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return {"ok": True}

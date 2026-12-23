@@ -84,8 +84,10 @@ def ask(b):
         try:
             with urllib.request.urlopen(req, timeout=180) as r:
                 cmd, does = parse(json.load(r)["choices"][0]["message"].get("content") or "")
-        except (OSError, KeyError, ValueError, IndexError) as e:
-            raise ValueError(f"The AI couldn't answer: {e}")
+        except OSError:
+            raise ValueError("The AI isn’t ready right now. Wait a moment and try again.")
+        except (KeyError, ValueError, IndexError):
+            raise ValueError("The AI couldn’t suggest a command for that. Try saying it another way.")
     return {"command": cmd, "does": does, "risks": risks(cmd)}
 
 hooks = {"model": lambda: ("", "")}

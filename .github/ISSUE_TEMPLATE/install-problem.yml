@@ -1,0 +1,39 @@
+name: A problem installing
+description: DoodleOS doesn't start, or doesn't install.
+labels: [install]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public, so leave out anything private. The [help page](https://doodleos.kvchub.com/help) covers the most common problems.
+  - type: dropdown
+    id: how
+    attributes:
+      label: How are you installing?
+      options:
+        - With the Windows helper (no USB stick)
+        - With SwitchToDoodleOS
+        - From a USB stick
+        - From Linux (from-linux.sh)
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: computer
+    attributes:
+      label: Computer
+      description: The make and model, and how much memory it has if you know.
+    validations:
+      required: true
+  - type: input
+    id: download
+    attributes:
+      label: Which download
+      placeholder: doodleos-2.0-amd64.iso
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: Where it stopped, and the exact words of any error. For the Windows helper, copy the red text from the PowerShell window. A photo of the screen is fine.
+    validations:
+      required: true

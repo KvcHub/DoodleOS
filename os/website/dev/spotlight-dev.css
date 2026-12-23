@@ -1,8 +1,8 @@
 /* Dark-themed Spotlight (Cmd/Ctrl + K) for doodleos-dev — CSP style-src 'self' compliant */
-.dspot-btn{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 12px;border-radius:999px;border:1px solid rgba(242,241,230,.18);background:rgba(255,255,255,.06);color:rgba(242,241,230,.78);font:500 13.5px/1 var(--f-ui);cursor:pointer;transition:border-color .15s,color .15s,background .15s;white-space:nowrap}
-.dspot-btn:hover{border-color:var(--sun);color:var(--paper);background:rgba(255,255,255,.12)}
+.dspot-btn{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.72);color:var(--soft);font:500 13.5px/1 var(--f-ui);cursor:pointer;transition:border-color .15s,color .15s,background .15s;white-space:nowrap}
+.dspot-btn:hover{border-color:var(--olive);color:var(--ink);background:var(--white)}
 .dspot-btn svg{width:14px;height:14px;flex:none}
-.dspot-btn kbd{font:600 11px/1 var(--f-ui);padding:3px 6px;border-radius:6px;background:rgba(255,255,255,.1);border:1px solid rgba(242,241,230,.16);color:var(--cream)}
+.dspot-btn kbd{font:600 11px/1 var(--f-ui);padding:3px 6px;border-radius:6px;background:var(--paper);border:1px solid var(--line);color:var(--soft)}
 @media (max-width:780px){.dspot-btn span,.dspot-btn kbd{display:none}.dspot-btn{width:36px;padding:0;justify-content:center}}
 
 .dspot-bg{position:fixed;inset:0;z-index:200;background:rgba(12,11,5,.68);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);display:none;align-items:flex-start;justify-content:center;padding:12vh 16px 24px}

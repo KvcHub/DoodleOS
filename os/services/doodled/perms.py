@@ -1,14 +1,21 @@
 """What each app from another system (or downloaded program) is allowed to use.
-Decisions are tied to the exact file (path, inode, size, change time), so a changed file asks again."""
+Decisions are tied to the exact file (path, inode, size, change time), so a changed file asks again.
+
+Nothing is asked when a program opens. The first time it needs something, doodle-open (rust/open/src/guard.rs) stops that one
+call and asks here; the person answers one small question, and the answer is kept: "allow" and "deny". What's in neither
+hasn't come up yet."""
 import hashlib
 import json
+import os
+import threading
 import time
 from pathlib import Path
 
 import store
 
 FILE = store.CONF / "permissions.json"
-KINDS = ("net", "docs", "devices", "x11")
+KINDS = ("net", "docs", "devices", "mic", "x11")            # devices: the camera
+_lock = threading.RLock()
 
 def _key(path):
     """The exact file: where it is, which file that is (device, inode), its size and when it last changed (ns).
@@ -24,9 +31,10 @@ def load():
         return {}
 
 def _save(d):
-    store.CONF.mkdir(parents=True, exist_ok=True)
+    store.CONF.mkdir(parents=True, exist_ok=True, mode=0o700)
     tmp = FILE.with_suffix(".tmp")
-    tmp.write_text(json.dumps(d, indent=1))
+    with os.fdopen(os.open(tmp, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+        f.write(json.dumps(d, indent=1))
     tmp.replace(FILE)
 
 def saved(path):
@@ -36,18 +44,56 @@ def saved(path):
         return None
 
 def save(path, allow, kind):
-    d = load()
-    d[_key(path)] = {"path": str(path), "name": Path(path).name, "kind": kind,
-                     "allow": [a for a in allow if a in KINDS], "at": int(time.time())}
-    _save(d)
+    with _lock:
+        d = load()
+        d[_key(path)] = {"path": str(path), "name": Path(path).name, "kind": kind,
+                         "allow": [a for a in allow if a in KINDS], "deny": [], "at": int(time.time())}
+        _save(d)
+
+def opened(path, kind, fresh=False):
+    """The program is about to start: it gets a place in Settings, and what it was allowed before. fresh: every question again."""
+    with _lock:
+        e = load().get(_key(path))
+        if e is None or fresh:
+            save(path, [], kind)
+            return []
+        if "deny" not in e and "devices" in e["allow"] and "mic" not in e["allow"]:     # before 2.0 they were one answer
+            decide(_key(path), "mic", True)
+            return e["allow"] + ["mic"]
+        return [a for a in e["allow"] if a in KINDS]
+
+def decision(key, what):
+    """True, False, or None when it hasn't come up yet."""
+    e = load().get(key) or {}
+    return True if what in e.get("allow", []) else False if what in e.get("deny", []) else None
+
+def decide(key, what, yes):
+    if what not in KINDS:
+        raise ValueError("No such permission.")
+    with _lock:
+        d = load()
+        if key not in d:
+            raise ValueError("No such program.")
+        for k, on in (("allow", yes), ("deny", not yes)):
+            d[key][k] = [x for x in d[key].get(k, []) if x != what] + ([what] if on else [])
+        _save(d)
+
+def forget(key, what):
+    with _lock:
+        d = load()
+        if key in d:
+            for k in ("allow", "deny"):
+                d[key][k] = [x for x in d[key].get(k, []) if x != what]
+            _save(d)
 
 def listing():
     return sorted(load().items(), key=lambda kv: -kv[1]["at"])
 
 def revoke(key):
-    d = load()
-    d.pop(key, None)
-    _save(d)
+    with _lock:
+        d = load()
+        d.pop(key, None)
+        _save(d)
 
 # ---------------------------------------------------------------- apps using the on-device AI
 # Apps reach the AI through $XDG_RUNTIME_DIR/doodle-ai/socket (see doodlerunner). The first time an app
@@ -68,9 +114,10 @@ def ai_decision(app):
 def ai_set(app, name, allow):
     d = _ai_load()
     d[app] = {"name": name, "allow": bool(allow), "at": int(time.time())}
-    store.CONF.mkdir(parents=True, exist_ok=True)
+    store.CONF.mkdir(parents=True, exist_ok=True, mode=0o700)
     tmp = AI_FILE.with_suffix(".tmp")
-    tmp.write_text(json.dumps(d, indent=1))
+    with os.fdopen(os.open(tmp, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+        f.write(json.dumps(d, indent=1))
     tmp.replace(AI_FILE)
 
 def ai_listing():

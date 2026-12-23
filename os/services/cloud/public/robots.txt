@@ -1,0 +1,7 @@
+# The Doodle Account pages of DoodleOS. The /v1/ address is for DoodleOS computers, not for reading.
+User-agent: *
+Allow: /
+Disallow: /v1/
+
+Sitemap: https://doodleos-cloud.kvchub.com/sitemap.xml
+Sitemap: https://doodleos.kvchub.com/sitemap.xml

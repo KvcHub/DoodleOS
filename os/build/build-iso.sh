@@ -25,8 +25,8 @@ case $ARCH in
 esac
 pick() { ls -t "$DEBS"/$1 2>/dev/null | head -n1; }
 DESKTOP=$(pick 'doodleos-desktop_*_all.deb'); LIVE=$(pick 'doodleos-live_*_all.deb'); LLAMA=$(pick "doodleos-llama_*_$ARCH.deb")
-CORE=$(pick "doodleos-core_*_$ARCH.deb")
-for f in "$DESKTOP" "$LIVE" "$LLAMA" "$CORE"; do [ -n "$f" ] || { echo "missing packages in $DEBS (build-debs.sh, build-llama.sh, build-core.sh)"; exit 1; }; done
+CORE=$(pick "doodleos-core_*_$ARCH.deb"); WHISPER=$(pick "doodleos-whisper_*_$ARCH.deb"); LABWC=$(pick "doodleos-labwc_*_$ARCH.deb")
+for f in "$DESKTOP" "$LIVE" "$LLAMA" "$CORE" "$WHISPER" "$LABWC"; do [ -n "$f" ] || { echo "missing packages in $DEBS (build-debs.sh, build-llama.sh, build-whisper.sh, build-labwc.sh, build-core.sh)"; exit 1; }; done
 
 # Nothing may stay mounted inside the build folder (Rosetta builds leave /proc in the chroot)
 unmount_all() { { findmnt -rn -o TARGET | grep "^$W/" || true; } | sort -r | while read -r m; do umount -l "$m" 2>/dev/null || true; done; }
@@ -47,6 +47,9 @@ if [ -d chroot ] && findmnt -rno TARGET | grep -q "^$W/chroot/"; then
   echo "Something is still mounted inside $W/chroot; unmount it first." >&2; exit 1
 fi
 
+# The empty text screen is light too, as on an installed system
+LIGHT=$(sed -n 's/^GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT \(.*\)"$/\1/p' "$OS/session/root/etc/default/grub.d/55-doodleos-light.cfg")
+[ -n "$LIGHT" ] || { echo "55-doodleos-light.cfg isn't as expected"; exit 1; }
 lb config \
   --mode debian --distribution trixie --architecture "$ARCH" \
   --archive-areas "main contrib non-free non-free-firmware" \
@@ -59,20 +62,22 @@ lb config \
   --firmware-chroot true --firmware-binary false --debian-installer none --memtest none \
   --iso-volume "DoodleOS $REL" --iso-application "DoodleOS" --iso-publisher "DoodleOS" \
   --image-name "doodleos-$REL-$ARCH" --cache-packages true --cache-stages "$STAGES" \
-  --bootappend-live "boot=live components console=tty0 plymouth.ignore-serial-consoles quiet splash loglevel=3 vt.global_cursor_default=0 username=doodle hostname=doodleos user-fullname=DoodleOS" \
+  --bootappend-live "boot=live components console=tty0 plymouth.ignore-serial-consoles quiet splash loglevel=3 vt.global_cursor_default=0 $LIGHT username=doodle hostname=doodleos user-fullname=DoodleOS" \
   >/dev/null
 
 # Our packages go in as a local repository, so apt resolves their dependencies. live-build writes that
 # repository's Release file and reads it in the same second, and apt sometimes calls it "not valid yet":
 # hence Check-Date=false above (build time only; the installed system keeps apt's normal checks).
 mkdir -p config/packages.chroot
-cp "$DESKTOP" "$LIVE" "$LLAMA" "$CORE" config/packages.chroot/
+cp "$DESKTOP" "$LIVE" "$LLAMA" "$CORE" "$WHISPER" "$LABWC" config/packages.chroot/
 
 # Everything else that's on the image. Recommends are off, so what apps need to work well is listed.
 cat > config/package-lists/doodle.list.chroot <<EOF
 doodleos-desktop
 doodleos-live
 doodleos-llama
+doodleos-whisper
+doodleos-labwc
 doodleos-core
 
 # Start-up: Secure Boot-signed GRUB, plus what the installer needs to set it up on the disk
@@ -88,7 +93,11 @@ foot chromium chromium-l10n gnome-snapshot baobab
 dconf-gsettings-backend dconf-service glib-networking librsvg2-common gvfs gvfs-backends gvfs-fuse udisks2 upower
 gnome-keyring libpam-gnome-keyring xdg-user-dirs xdg-desktop-portal ca-certificates shared-mime-info
 gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav gstreamer1.0-pipewire pipewire-alsa
+# Sound profiles: built-in speakers and mics on most laptops since 2019 (Intel SOF, Chromebooks) stay silent without alsa-ucm-conf
+alsa-ucm-conf alsa-utils usbutils
 avahi-daemon libnss-mdns cups cups-client cups-filters ipp-usb system-config-printer
+# Screen reader and its voice; drives from other systems (backups, USB sticks)
+orca speech-dispatcher speech-dispatcher-espeak-ng exfatprogs ntfs-3g dosfstools
 unzip zip 7zip nano less bash-completion sudo locales console-setup keyboard-configuration tzdata curl
 
 # Wi-Fi: NetworkManager can't join any network without wpasupplicant, and only recommends it (the 1.0 ISOs lacked it)
@@ -142,16 +151,18 @@ def entry(title, a, opts=""):
 (g / "grub.cfg").write_text(
     "source /boot/grub/config.cfg\n\n"
     + entry(f"Try or install DoodleOS {REL}", args, "--hotkey=t --id=doodleos ")
+    # Everything copied into memory first: the disk it started from is then free to install onto
+    + entry("Try or install DoodleOS (load into memory / RAM)", args.replace("boot=live", "boot=live toram", 1), "--hotkey=r ")
     + entry("Basic graphics mode", args + " nomodeset", "--hotkey=b ")
     + entry("Check this USB stick for errors", plain + " verify-checksums", "--hotkey=c ")
     + 'if [ "${grub_platform}" = "efi" ]; then\nmenuentry "Firmware settings" --hotkey=f {\n\tfwsetup\n}\nfi\n'
     + 'menuentry "Turn off" {\n\thalt\n}\n')
 
-# No start-up beep, and start by itself after a few seconds
+# No start-up beep, and no menu: the computer goes straight to the animation. Esc (or Shift) while starting opens the menu.
 c = (g / "config.cfg").read_text()
 c = re.sub(r"(?m)^\s*(insmod play|play .*)\n", "", c)
 if not re.search(r"(?m)^set timeout=", c):
-    c = re.sub(r"(?m)^set default=0$", "set default=0\nset timeout=3", c)
+    c = re.sub(r"(?m)^set default=0$", "set default=0\nset gfxpayload=keep\nset timeout_style=hidden\nset timeout=1", c)
 (g / "config.cfg").write_text(c)
 
 # Our theme in place of Debian's picture
@@ -164,8 +175,9 @@ load = "".join(f"\tloadfont /boot/grub/live-theme/{f}\n" for f in fonts)
 # With Secure Boot on, GRUB reads only its own built-in font and refuses font files ("prohibited by secure
 # boot policy"; it sets lockdown=y): then the theme is drawn in that font instead of Inter.
 (g / "theme.cfg").write_text(
-    "set color_normal=light-gray/black\nset menu_color_normal=light-gray/black\nset menu_color_highlight=black/yellow\n"
-    "insmod png\n"
+    "set color_normal=black/light-gray\nset menu_color_normal=black/light-gray\nset menu_color_highlight=black/yellow\n"
+    "insmod png\ninsmod gfxterm_background\nbackground_color \"#F2F1E6\"\n"
+    "background_image -m stretch /boot/grub/live-theme/splash.png\n"
     + (f'if [ "${{lockdown}}" != y ]; then\n{load}fi\n' if fonts else "")
     + "set theme=/boot/grub/live-theme/theme.txt\n")
 EOF

@@ -1,0 +1,14 @@
+[Unit]
+Description=Settings › Reset: DoodleOS as it was new, before anybody logs in
+ConditionPathExists=/var/lib/doodle/reset.json
+After=local-fs.target plymouth-start.service doodle-goback.service
+RequiresMountsFor=/.snapshots /home /var
+Before=greetd.service getty.target systemd-user-sessions.service
+
+[Service]
+Type=oneshot
+TimeoutStartSec=infinity
+ExecStart=/usr/lib/doodle/doodle-keeper reset-boot
+
+[Install]
+WantedBy=multi-user.target

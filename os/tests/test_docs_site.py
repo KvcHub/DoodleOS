@@ -32,6 +32,11 @@ class DocsSite(unittest.TestCase):
         self.assertEqual({"guide/" + p.name for p in (ROOT / "docs" / "guide").glob("*.md")}, {f for f in shown if f.startswith("guide/")})
         self.assertEqual(len(self.pages), len(shown))
 
+    def test_no_link_inside_a_link(self):
+        for name, page in self.pages.items():
+            with self.subTest(page=name):
+                self.assertIsNone(re.search(r"<a [^>]*>(?:(?!</a>).)*<a ", page, re.S))
+
     def test_every_link_leads_somewhere(self):
         learn = {guide.slug(h) for h in re.findall(r"^#+ (.*)", (ROOT / "docs" / "CODING.md").read_text(encoding="utf-8"), re.M)}
         for name, page in self.pages.items():

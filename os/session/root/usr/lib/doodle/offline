@@ -1,0 +1,3 @@
+#!/bin/sh
+# Starts a program without internet (Settings › Internet per App). Everything else stays as it is: files, sound, windows.
+exec bwrap --dev-bind / / --unshare-net -- "$@"

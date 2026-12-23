@@ -11,10 +11,11 @@
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/blog/blog.css">
 <link rel="stylesheet" href="/spotlight.css">
+<script src="/js/doodle.js" defer></script>
 </head>
 <body>
 <div class="blog-prog" id="prog" aria-hidden="true"></div>
-<header class="top"><div class="wrap"><a class="brand" href="/"><img src="/img/logo.svg" alt="" width="34" height="34">DoodleOS</a><nav aria-label="Site"><a href="/docs/">Docs</a><a href="/blog/" aria-current="true">Blog</a><a href="/hardware">Hardware</a><a href="%%DEV%%/" class="ext">Developers</a></nav><a class="btn sun small" href="/#download">Download</a></div></header>
+<header class="top"><div class="wrap"><a class="brand" href="/"><img src="/img/logo.svg" alt="" width="34" height="34">DoodleOS</a><nav aria-label="Site"><a href="/docs/">Docs</a><a href="/blog/" aria-current="true">Blog</a><a href="/hardware">Hardware</a><a href="%%CLOUD%%/">Account</a><a href="%%DEV%%/" class="ext">Developers</a></nav><a class="btn sun small" href="/#download">Download</a></div></header>
 <main id="main" class="art-wrap">
   <a class="art-back" href="/blog/">← Back to Blog</a>
   <header class="art-head">
@@ -31,24 +32,23 @@
 
     <h2>Installing from Windows: step by step</h2>
     <p>Before you start, check two numbers: your computer needs at least <strong>4 GB of memory</strong> (8 GB or more if you plan to run the built-in local AI comfortably) and enough free space on <code>C:</code>. Specifically, the Windows helper needs about <strong>9 GB free on <code>C:</code></strong> to hold the download and a temporary 4.5 GB start-up partition, plus the room you want to give DoodleOS if you choose to keep Windows alongside it (at least 26 GB of unpartitioned space, more if you keep lots of files).</p>
-    <p>When you are ready, open the Start menu, type <em>PowerShell</em>, and choose <strong>Run as administrator</strong>. Paste these two lines and press <kbd>Enter</kbd>:</p>
-<pre><code>irm https://doodleos.kvchub.com/install/from-windows.ps1 -OutFile $env:TEMP\doodleos.ps1
-powershell -ExecutionPolicy Bypass -File $env:TEMP\doodleos.ps1</code></pre>
-    <p>Already downloaded the 1.05 ISO from our website or GitHub? You do not need to download it twice—just add <code>-Image $HOME\Downloads\doodleos-1.05-amd64.iso</code> to the end of the second command. If a previous run stopped early (say, because <code>C:</code> was a bit too full), running the script again checks the checksum and reuses the download automatically.</p>
+    <p>When you are ready, open the Start menu, type <em>PowerShell</em> and open it (Command Prompt works too). Paste this line and press <kbd>Enter</kbd>, then choose <strong>Yes</strong> when Windows asks to allow changes:</p>
+<pre><code>powershell -NoProfile -ExecutionPolicy Bypass -Command "cd ([IO.Path]::GetTempPath()); irm https://doodleos.kvchub.com/install/from-windows.ps1 -OutFile doodleos.ps1; .\doodleos.ps1"</code></pre>
+    <p>Already downloaded the 1.05 ISO from our website or GitHub? You do not need to download it twice—just add <code>-Image C:\Users\you\Downloads\doodleos-1.05-amd64.iso</code> after <code>.\doodleos.ps1</code>, before the closing quote. If a previous run stopped early (say, because <code>C:</code> was a bit too full), running the script again checks the checksum and reuses the download automatically.</p>
     <p>The script checks your free space before downloading a single byte, grabs the matching Intel/AMD or ARM64 image, verifies its checksum, and asks you one plain question: do you want to keep Windows next to DoodleOS, or replace it? Then you restart, and the DoodleOS installer opens by itself.</p>
 
     <h3>What the Windows script actually touches</h3>
     <p>Nobody likes running a script as administrator without knowing what it does under the hood. Here is the exact list of changes <code>from-windows.ps1</code> makes:</p>
     <ul>
       <li><strong>A temporary 4.5 GB partition:</strong> It shrinks <code>C:</code> just enough to create a small start-up partition named <code>DOODLEOS</code> (plus extra space for the OS itself if you are dual-booting).</li>
-      <li><strong>A one-time boot entry:</strong> It tells your computer to start the DoodleOS installer on the very next reboot.</li>
+      <li><strong>A boot entry for the next start:</strong> It tells your computer to start the DoodleOS installer on the next reboot. Once the installer has started, the entry moves back behind Windows, so if you change your mind, Windows starts as usual the time after.</li>
       <li><strong>BitLocker awareness:</strong> If you use BitLocker drive encryption on Windows, the script pauses BitLocker for two restarts so Windows does not lock you out with a 48-digit recovery-key screen while you are setting things up.</li>
     </ul>
     <p>Once DoodleOS finishes installing alongside Windows, the installer cleans up after itself by removing the temporary <code>DOODLEOS</code> partition and the one-time boot entry. Want those 4.5 GB back on your Windows drive? Boot into Windows, open <em>Disk Management</em>, right-click <code>C:</code>, and choose <strong>Extend Volume</strong>. From then on, a simple menu at start-up asks whether you want DoodleOS or Windows.</p>
 
     <div class="callout">
       <strong>What if Windows boots right back up instead of the installer?</strong>
-      A handful of PCs ship with firmware that refuses to start any operating system not signed by Microsoft itself. Restart, open your firmware settings (usually <kbd>F2</kbd> or <kbd>Del</kbd> at power-on), and either enable the <em>Microsoft third-party UEFI CA</em> or temporarily turn Secure Boot off for the install.
+      A handful of PCs ship with firmware that refuses to start any operating system not signed by Microsoft itself. Restart, open your firmware settings (usually <kbd>F2</kbd> or <kbd>Del</kbd> at power-on), and either enable the <em>Microsoft third-party UEFI CA</em> or temporarily turn Secure Boot off for the install. Some mini PCs also skip the new entry: press the start-up menu key while the logo shows (often <kbd>F7</kbd>, <kbd>F11</kbd>, <kbd>F12</kbd> or <kbd>Esc</kbd>) and pick <em>DoodleOS installer</em>. Running the script again is safe too: it reuses the partition it already made.
     </div>
 
     <h2>Installing from Linux: one command, GRUB handles the rest</h2>

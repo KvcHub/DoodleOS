@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Archives
+Comment=See what's inside a .tar.gz, take the files out safely, or make one from your files
+Exec=doodle-app archive %f
+Icon=doodle-archive
+Categories=Utility;Archiving;
+Keywords=tar;gz;tgz;tar.gz;archive;extract;unpack;unzip;compress;pack;bundle;
+MimeType=application/x-compressed-tar;application/x-tar;application/x-xz-compressed-tar;application/x-bzip-compressed-tar;application/x-bzip2-compressed-tar;application/x-gtar;
+StartupWMClass=org.doodleos.Archive
+StartupNotify=true

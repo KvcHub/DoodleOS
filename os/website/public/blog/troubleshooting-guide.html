@@ -14,7 +14,7 @@
 </head>
 <body>
 <div class="blog-prog" id="prog" aria-hidden="true"></div>
-<header class="top"><div class="wrap"><a class="brand" href="/"><img src="/img/logo.svg" alt="" width="34" height="34">DoodleOS</a><nav aria-label="Site"><a href="/docs/">Docs</a><a href="/blog/" aria-current="true">Blog</a><a href="/hardware">Hardware</a><a href="%%DEV%%/" class="ext">Developers</a></nav><a class="btn sun small" href="/#download">Download</a></div></header>
+<header class="top"><div class="wrap"><a class="brand" href="/"><img src="/img/logo.svg" alt="" width="34" height="34">DoodleOS</a><nav aria-label="Site"><a href="/docs/">Docs</a><a href="/blog/" aria-current="true">Blog</a><a href="/hardware">Hardware</a><a href="%%CLOUD%%/">Account</a><a href="%%DEV%%/" class="ext">Developers</a></nav><a class="btn sun small" href="/#download">Download</a></div></header>
 <main id="main" class="art-wrap">
   <a class="art-back" href="/blog/">← Back to Blog</a>
   <header class="art-head">
@@ -50,8 +50,8 @@
     <ul>
       <li><strong>“Can’t be opened yet”:</strong> That’s <strong>App Check</strong> holding a program whose maker couldn’t be verified automatically. If you trust where it came from, go to <strong>Settings › Privacy &amp; Security › App Check</strong> and click <strong>Open Anyway</strong>.</li>
       <li><strong>“Wasn’t opened”:</strong> <strong>Doodle Antivirus</strong> flagged something inside the file and moved it to encrypted quarantine so it can’t run. Open <strong>Settings › Virus Protection</strong>. In almost every case, <strong>Erase for Good</strong> is the safest choice; only click <strong>Open Anyway</strong> if you are genuinely certain it’s a false positive.</li>
-      <li><strong>An app says “No internet” while your browser works fine:</strong> You probably turned off its network permission—or it’s a <code>.doodle</code> app that never declared internet access in the first place. Open <strong>Settings › Privacy &amp; Security</strong>, find the app under <strong>Apps made for DoodleOS</strong> or <strong>Programs you allowed</strong>, and check its internet switch.</li>
-      <li><strong>A Windows <code>.exe</code> launches, then nothing appears:</strong> Open <strong>Settings › Privacy &amp; Security › Programs you allowed</strong>, hit <strong>Reset</strong> for that program, launch it again, and this time turn on <em>The older display system (X11)</em>. Some older Windows apps won’t draw a window on pure Wayland without it.</li>
+      <li><strong>An app says “No internet” while your browser works fine:</strong> You probably turned off its network permission—or it’s a <code>.doodle</code> app that never declared internet access in the first place. Open <strong>Settings › Privacy &amp; Security</strong>, find the app under <strong>Apps made for DoodleOS</strong> or <strong>Downloaded programs</strong>, and check its internet switch.</li>
+      <li><strong>A Windows <code>.exe</code> launches, then nothing appears:</strong> Find the program in <strong>Settings › App Permissions</strong>, turn on <em>Older display system</em>, and launch it again. Some older Windows apps won’t draw a window on pure Wayland without it.</li>
       <li><strong>An App Store app crashes immediately:</strong> Check <strong>Settings › Software Update</strong> first; if it’s already current, open the App Store, remove the app, and reinstall it. Your settings stay intact.</li>
     </ul>
 

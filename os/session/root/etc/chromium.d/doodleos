@@ -8,3 +8,15 @@ export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --ozone-platform-hint=auto --gtk-version=
 if [ ! -e "$HOME/.local/share/keyrings/login.keyring" ]; then
   export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --password-store=basic"
 fi
+
+# Somebody used Doodle Camera (Settings > Camera): it's a PipeWire camera, so Chromium asks PipeWire for cameras, through the
+# desktop's own permission question. The webcam is in that list too.
+if [ -e "$HOME/.config/doodle/virtual-camera" ]; then
+  export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --enable-features=WebRtcPipeWireCamera"
+fi
+
+# Passwords fills in logins (a DoodleOS extension in /usr/share/doodle/browser/passwords, and its helper
+# /usr/lib/doodle/passwords-host). It only answers for the exact site, and only while Passwords is unlocked.
+if [ -d /usr/share/doodle/browser/passwords ]; then
+  export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --load-extension=/usr/share/doodle/browser/passwords"
+fi

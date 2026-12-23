@@ -1,0 +1,4 @@
+merges.txt.gz   The list CLIP cuts words into pieces with.
+                From openai/clip-vit-base-patch32, Copyright (c) 2021 OpenAI, MIT License.
+The model itself isn't here: Photos downloads it when somebody switches on the search by content
+(Xenova/clip-vit-base-patch32 on Hugging Face, the same model converted to ONNX, MIT License).

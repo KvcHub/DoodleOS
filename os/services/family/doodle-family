@@ -1,0 +1,648 @@
+#!/usr/bin/python3 -I
+"""DoodleOS Family: screen time, bedtime and which apps a child's account may use.
+
+Runs as root, because the child's own programs can be ended by the child. Only accounts without administrator rights can
+have limits. It counts minutes while the child's session is open and not locked, locks it when the time is up, and ends
+programs no parent has agreed to. Everybody can ask about their own account; changing anything takes an administrator:
+either on this computer (doodle-admin asks for the password), or from the parent's computer through letters that only the
+two computers can read. The server in between sees locked text.
+
+Nothing here looks at what a child reads, writes or searches for: only minutes per app."""
+import base64
+import configparser
+import grp
+import hashlib
+import json
+import os
+import pwd
+import re
+import secrets
+import signal
+import socket
+import struct
+import subprocess
+import threading
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(os.environ.get("DOODLE_FAMILY_DIR", "/var/lib/doodle/family"))
+SOCK = os.environ.get("DOODLE_FAMILY_SOCK", "/run/doodle-family.sock")
+CLOUD = Path("/etc/doodleos/cloud.conf")
+DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+TICK, GRACE = 5, 45                                              # seconds between looks; how long an unlocked screen stays after the time is up
+FILTER = Path("/etc/NetworkManager/conf.d/90-doodle-family.conf")   # adult websites stay out (Cloudflare's free family DNS)
+NEW = {"on": False, "daily": {d: None for d in DAYS}, "bed": {"on": False, "from": "21:00", "to": "07:00"}, "ask_new": True, "allowed": [], "blocked": [], "paused": False, "filter": False, "parent": None}
+WINDOWS = "windows-programs"
+_lock = threading.RLock()
+_kids, _live = {}, {}                                            # name -> what's stored; name -> what's only true right now
+_wake = threading.Event()
+
+def log(*a):
+    print(*a, flush=True)
+
+# ---------------------------------------------------------------- what's stored
+def _file(name):
+    if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", str(name or "")):
+        raise ValueError("Unknown account.")
+    return ROOT / f"{name}.json"
+
+def load(name):
+    if name not in _kids:
+        try:
+            d = json.loads(_file(name).read_text())
+        except (OSError, ValueError):
+            d = {}
+        _kids[name] = {"cfg": {**json.loads(json.dumps(NEW)), **d.get("cfg", {})}, "days": d.get("days", {}), "extra": d.get("extra", {}), "asks": d.get("asks", []), "seen": d.get("seen", 0)}
+    return _kids[name]
+
+def save(name):
+    ROOT.mkdir(parents=True, exist_ok=True)
+    os.chmod(ROOT, 0o700)
+    f = _file(name)
+    tmp = f.with_suffix(".tmp")
+    with os.fdopen(os.open(tmp, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600), "w") as o:
+        json.dump(_kids[name], o)
+    os.replace(tmp, f)
+
+def is_admin(uid):
+    if uid == 0:
+        return True
+    try:
+        p = pwd.getpwuid(uid)
+        return any(p.pw_name in grp.getgrnam(g).gr_mem or p.pw_gid == grp.getgrnam(g).gr_gid for g in ("sudo",))
+    except KeyError:
+        return False
+
+def children():
+    return [p for p in pwd.getpwall() if 1000 <= p.pw_uid < 60000 and not p.pw_shell.endswith(("nologin", "false")) and not is_admin(p.pw_uid)]
+
+# ---------------------------------------------------------------- the rules, without side effects
+def today(now=None):
+    return time.strftime("%Y-%m-%d", time.localtime(now))
+
+def _mins(t):
+    return int(t[:2]) * 60 + int(t[3:])
+
+def bedtime(cfg, now=None):
+    """Minutes until bedtime begins, 0 while it is bedtime, None without one."""
+    b = cfg["bed"]
+    if not b["on"] or b["from"] == b["to"]:
+        return None
+    t = time.localtime(now)
+    n, lo, hi = t.tm_hour * 60 + t.tm_min, _mins(b["from"]), _mins(b["to"])
+    inside = lo <= n < hi if lo < hi else n >= lo or n < hi
+    return 0 if inside else (lo - n) % 1440
+
+def left(kid, now=None):
+    """(minutes left, why they end): "time", "bed" or None when nothing ends today."""
+    cfg, d = kid["cfg"], today(now)
+    if cfg.get("paused"):                                        # a parent pressed Pause: locked until they press it again
+        return 0.0, "pause"
+    if not cfg["on"]:
+        return None, None
+    out = []
+    limit, extra = cfg["daily"].get(DAYS[time.localtime(now).tm_wday]), kid["extra"].get(d, 0)
+    if limit is not None:
+        out.append((max(0, limit + extra - kid["days"].get(d, {}).get("s", 0) / 60), "time"))
+    b = bedtime(cfg, now)
+    if b is not None:
+        past = kid["extra"].get("bed-until", 0) - (now or time.time())       # a parent said yes to a bit longer
+        out.append((max(b, past / 60) if past > 0 else b, "bed"))
+    return min(out) if out else (None, None)
+
+def allowed(cfg, app, where):
+    """where: "system" came with DoodleOS or an administrator put it there, "own" the child got it."""
+    if not cfg["on"]:
+        return True
+    if app in cfg["blocked"]:
+        return False
+    return where == "system" or not cfg["ask_new"] or app in cfg["allowed"]
+
+def clean(patch, old):
+    """A change from a parent, checked piece by piece. Nothing else gets into the settings."""
+    n = json.loads(json.dumps(old))
+    ids = lambda l: sorted({str(x)[:160] for x in l if re.fullmatch(r"[\w.@:+ -]{1,160}", str(x))})[:500]
+    for k, v in patch.items():
+        if k in ("on", "ask_new", "paused", "filter"):
+            n[k] = bool(v)
+        elif k == "daily":
+            for d, m in v.items():
+                if d in DAYS:
+                    n["daily"][d] = None if m is None else max(0, min(1440, int(m)))
+        elif k == "bed":
+            for t in ("from", "to"):
+                if t in v and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(v[t])):
+                    raise ValueError("That isn't a time.")
+            n["bed"].update({x: (bool(v[x]) if x == "on" else v[x]) for x in ("on", "from", "to") if x in v})
+        elif k in ("allowed", "blocked"):
+            n[k] = ids(v)
+    return n
+
+# ---------------------------------------------------------------- what's running
+def _run(*a, inp=None):
+    try:
+        return subprocess.run(a, capture_output=True, text=True, timeout=20, check=False, input=inp).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+def sessions():
+    """{user: [session ids]} of the screens people are sitting at."""
+    out = {}
+    for l in _run("loginctl", "list-sessions", "--no-legend").splitlines():
+        i = l.split()[0] if l.split() else ""
+        p = dict(x.split("=", 1) for x in _run("loginctl", "show-session", i).splitlines() if "=" in x)
+        if os.environ.get("DOODLE_FAMILY_ANY") or p.get("Class") == "user" and p.get("Active") == "yes" and p.get("Seat"):
+            out.setdefault(p.get("Name"), []).append(i)
+    return out
+
+_menu = {"at": 0, "by_exe": {}, "names": {}}
+
+def menu():
+    """Installed programs: which file belongs to which app, and what it's called."""
+    if time.time() - _menu["at"] < 120:
+        return _menu
+    by, names = {}, {}
+    for f in list(Path("/usr/share/applications").glob("*.desktop")) + list(Path("/var/lib/flatpak/exports/share/applications").glob("*.desktop")):
+        c = configparser.ConfigParser(interpolation=None, strict=False)
+        try:
+            c.read(f, encoding="utf-8")
+            e = c["Desktop Entry"]
+            names[f.stem] = e.get("Name", f.stem)
+            if e.get("NoDisplay", "").lower() == "true":
+                continue
+            cmd = [w for w in re.findall(r'"[^"]*"|\S+', e.get("Exec", "")) if "=" not in w]
+            w = cmd[1] if cmd and cmd[0] == "env" and len(cmd) > 1 else cmd[0] if cmd else ""
+            w = w.strip('"')
+            p = w if w.startswith("/") else next((f"{d}/{w}" for d in ("/usr/bin", "/usr/local/bin", "/usr/games", "/usr/sbin") if os.path.exists(f"{d}/{w}")), None)
+            if p and os.path.basename(p) not in ("flatpak", "doodle-app", "sh", "bash", "python3", "gjs"):
+                by.setdefault(os.path.realpath(p), f.stem)
+                by.setdefault(p, f.stem)
+        except (OSError, KeyError, configparser.Error, UnicodeDecodeError):
+            continue
+    _menu.update(at=time.time(), by_exe=by, names=names)
+    return _menu
+
+def _sha(path, st):
+    k = (path, st.st_mtime_ns, st.st_size)
+    if k not in _sha.seen:
+        h = hashlib.sha256()
+        with open(path, "rb") as f:
+            for b in iter(lambda: f.read(1 << 20), b""):
+                h.update(b)
+        _sha.seen[k] = h.hexdigest()[:24]
+    return _sha.seen[k]
+_sha.seen = {}
+
+def running(uid, home):
+    """{app: {"name", "where", "pids"}} of one person's programs. The desktop itself isn't in there."""
+    out, m = {}, menu()
+    def add(i, name, where, pid):
+        out.setdefault(i, {"name": name, "where": where, "pids": []})["pids"].append(pid)
+    for d in os.listdir("/proc"):
+        if not d.isdigit():
+            continue
+        try:
+            if os.stat(f"/proc/{d}").st_uid != uid:
+                continue
+            cg = Path(f"/proc/{d}/cgroup").read_text()
+            cmd = Path(f"/proc/{d}/cmdline").read_bytes().split(b"\0")
+            exe = os.readlink(f"/proc/{d}/exe").removesuffix(" (deleted)")
+            user_path = exe.startswith((home + "/", "/tmp/", "/var/tmp/", "/dev/shm/", "/run/user/", "/media/", "/run/media/"))
+            f = re.search(r"app-flatpak-([\w.-]+?)-\d+\.scope", cg)
+            if f and not user_path:
+                i = f.group(1)
+                add(i, m["names"].get(i, i.rsplit(".", 1)[-1]), "system" if Path("/var/lib/flatpak/app", i).exists() else "own", int(d))
+                continue
+            if os.path.dirname(exe) == "/usr/bin" and os.path.basename(exe).startswith("python3") and len(cmd) > 3 and cmd[1] == b"/usr/bin/doodle-run" and cmd[2] == b"--host":
+                i = cmd[3].decode("utf-8", "replace")
+                add(i, i.rsplit(".", 1)[-1], "system" if Path("/usr/share/doodle/apps", i).exists() else "own", int(d))
+            elif any(c.lower().endswith(b".exe") for c in cmd[:2]) and ("wine" in exe or b"wine" in cmd[0].lower() or b":\\" in cmd[0]):
+                add(WINDOWS, "Windows programs", "own", int(d))
+            elif user_path:
+                st = os.stat(f"/proc/{d}/exe")
+                if st.st_uid != 0:
+                    add("file:" + _sha(f"/proc/{d}/exe", st), os.path.basename(exe), "own", int(d))
+            elif exe in m["by_exe"]:
+                add(m["by_exe"][exe], m["names"].get(m["by_exe"][exe], exe), "system", int(d))
+            elif len(cmd) > 1 and cmd[1].decode("utf-8", "replace") in m["by_exe"]:
+                i = m["by_exe"][cmd[1].decode("utf-8", "replace")]
+                add(i, m["names"].get(i, i), "system", int(d))
+        except (OSError, ValueError, IndexError):
+            continue
+    return out
+
+def locked(uid):
+    for d in os.listdir("/proc"):
+        try:
+            if not d.isdigit() or os.stat(f"/proc/{d}").st_uid != uid:
+                continue
+            if os.readlink(f"/proc/{d}/exe").removesuffix(" (deleted)") != "/usr/bin/gtklock":
+                continue
+            st_line = next((l for l in Path(f"/proc/{d}/status").read_text().splitlines() if l.startswith("State:")), "")
+            if any(f"\t{ch}" in st_line or f" {ch} " in st_line for ch in ("T", "t", "Z")):
+                continue
+            return True
+        except OSError:
+            continue
+    return False
+
+def end(pids):
+    for s in (signal.SIGTERM, signal.SIGKILL):
+        for p in pids:
+            try:
+                os.kill(p, s)
+            except OSError:
+                pass
+        time.sleep(0.3)
+
+# ---------------------------------------------------------------- every few seconds
+def say(who, /, **k):
+    """Something for the child's screen: their desktop asks for it."""
+    l = _live.setdefault(who, {"news": [], "n": 0})
+    l["n"] += 1
+    l["news"] = (l["news"] + [{"n": l["n"], "at": time.time(), **k}])[-20:]
+
+def look(p, sids, gap, now=None):
+    """One look at one child. Returns what was done, for the tests."""
+    now = now or time.time()
+    kid, live, d = load(p.pw_name), _live.setdefault(p.pw_name, {"news": [], "n": 0}), today(now)
+    if not kid["cfg"]["on"] and not kid["cfg"].get("paused"):
+        return None
+    if locked(p.pw_uid):
+        live["over"] = None
+        return "locked"
+    day = kid["days"].setdefault(d, {"s": 0, "apps": {}})
+    day["s"] += gap
+    for i, a in running(p.pw_uid, p.pw_dir).items():
+        if not allowed(kid["cfg"], i, a["where"]):
+            end(a["pids"])
+            if now - live.setdefault("told", {}).get(i, 0) > 20:
+                live["told"][i] = now
+                say(p.pw_name, kind="app", app=i, name=a["name"], blocked=i in kid["cfg"]["blocked"])
+            continue
+        x = day["apps"].setdefault(i, {"name": a["name"], "s": 0})
+        x["s"] += gap
+        x["where"] = a["where"]
+    for old in sorted(kid["days"])[:-21]:
+        del kid["days"][old]
+    mins, why = left(kid, now)
+    if mins is None or mins > 15:
+        live["warned"] = None
+        live["over"] = None
+        return "fine"
+    for at in (1, 5, 15):                                        # says it once at each step
+        if 0 < mins <= at:
+            if live.get("warned") is None or at < live["warned"]:
+                live["warned"] = at
+                say(p.pw_name, kind="soon", minutes=max(1, round(mins)), why=why)
+            return "soon"
+    if live.get("over") is None:
+        live["over"] = now
+        say(p.pw_name, kind="over", why=why, grace=GRACE)
+        return "over"
+    if now - live["over"] >= GRACE:
+        for s in sids:
+            _run("loginctl", "lock-session", s)
+        if now - live["over"] >= GRACE + 30:                     # the lock didn't come: somebody keeps it from starting
+            for s in sids:
+                _run("loginctl", "terminate-session", s)
+            live["over"] = None
+            return "ended"
+        return "lock"
+    return "grace"
+
+def loop():
+    last, saved = time.monotonic(), 0
+    while True:
+        _wake.wait(TICK)
+        _wake.clear()
+        gap, last = min(TICK * 3, time.monotonic() - last), time.monotonic()      # asleep doesn't count
+        try:
+            on = sessions()
+            for p in children():
+                with _lock:
+                    if _file(p.pw_name).exists() or p.pw_name in _kids:
+                        load(p.pw_name)
+                        if p.pw_name in on:
+                            look(p, on[p.pw_name], gap)
+                            _live.setdefault(p.pw_name, {"news": [], "n": 0})["here"] = time.time()
+            if time.time() - saved > 60:
+                saved = time.time()
+                with _lock:
+                    for n in list(_kids):
+                        save(n)
+        except Exception as e:
+            log(f"family: {type(e).__name__}: {e}")
+
+# ---------------------------------------------------------------- asking, answering, changing
+def view(name, parent=False):
+    """What the child may see of it is the same as what a parent sees: no secrets, no surprises."""
+    k = load(name)
+    mins, why = left(k)
+    c = {x: y for x, y in k["cfg"].items() if x != "parent"}
+    d = k["days"].get(today(), {"s": 0, "apps": {}})
+    full = next((p.pw_gecos.split(",")[0] for p in children() if p.pw_name == name), "") or name
+    days = {a: {"m": round(b["s"] / 60), "apps": sorted(({"id": i, "name": x["name"], "m": round(x["s"] / 60)} for i, x in b["apps"].items() if x["s"] >= 60), key=lambda x: -x["m"])[:12]} for a, b in sorted(k["days"].items())[-7:]}
+    apps = {}
+    for b in k["days"].values():
+        for i, x in b["apps"].items():
+            apps[i] = {"id": i, "name": x["name"], "where": x.get("where", "system")}
+    return {"user": name, "name": full, "cfg": c, "left": None if mins is None else round(mins, 1), "why": why, "used": round(d["s"] / 60), "extra": k["extra"].get(today(), 0), "days": days,
+            "apps": sorted(apps.values(), key=lambda a: a["name"].lower()), "asks": [a for a in k["asks"] if a["state"] == "open" or time.time() - a["at"] < 86400], "remote": bool(k["cfg"]["parent"]), "computer": socket.gethostname().split(".")[0]}
+
+def ask(name, kind, app=None, label=None):
+    k = load(name)
+    if not k["cfg"]["on"]:
+        raise ValueError("There are no limits here.")
+    old = next((a for a in k["asks"] if a["state"] == "open" and a["kind"] == kind and a.get("app") == app), None)
+    if old:
+        return old
+    if sum(a["state"] == "open" for a in k["asks"]) >= 20:
+        raise ValueError("There are many open questions already. Wait for an answer first.")
+    a = {"id": secrets.token_hex(6), "kind": kind, "app": app, "name": str(label or "")[:80], "at": int(time.time()), "state": "open"}
+    k["asks"] = [x for x in k["asks"] if x["state"] == "open" or time.time() - x["at"] < 86400][-40:] + [a]
+    save(name)
+    post_soon(name)
+    return a
+
+def answer(name, i, yes, minutes=0):
+    k = load(name)
+    a = next((a for a in k["asks"] if a["id"] == i and a["state"] == "open"), None)
+    if not a:
+        raise ValueError("That question is answered already.")
+    a["state"] = "yes" if yes else "no"
+    if yes and a["kind"] == "time":
+        more(name, minutes or 30)
+    elif yes:
+        k["cfg"]["allowed"] = sorted({*k["cfg"]["allowed"], a["app"]})
+        k["cfg"]["blocked"] = [x for x in k["cfg"]["blocked"] if x != a["app"]]
+    say(name, kind="answer", yes=bool(yes), what=a["kind"], name=a["name"], minutes=int(minutes or 30))
+    save(name)
+    _wake.set()
+
+def more(name, minutes):
+    """Some more time for today, and past bedtime if it's that."""
+    k, m = load(name), max(5, min(int(minutes), 600))
+    mins, why = left(k)
+    if why == "bed" or bedtime(k["cfg"]) is not None and bedtime(k["cfg"]) < m:
+        k["extra"]["bed-until"] = max(time.time(), k["extra"].get("bed-until", 0)) + m * 60
+    limit = k["cfg"]["daily"].get(DAYS[time.localtime().tm_wday])
+    if limit is not None:
+        used = k["days"].get(today(), {}).get("s", 0) / 60
+        k["extra"][today()] = round(max(k["extra"].get(today(), 0), used - limit) + m)       # the minutes count from now
+    k["extra"] = {a: b for a, b in k["extra"].items() if a in (today(), "bed-until")}
+    _live.setdefault(name, {"news": [], "n": 0}).update(over=None, warned=None)
+
+def change(name, patch):
+    if name not in [p.pw_name for p in children()]:
+        raise ValueError("Limits are only for accounts that aren't administrators. Change that first in Settings › Users.")
+    k = load(name)
+    was = k["cfg"]["on"]
+    k["cfg"] = {**clean(patch, k["cfg"]), "parent": k["cfg"]["parent"]}
+    if k["cfg"]["on"] and not was:
+        u = pwd.getpwnam(name)                                   # what's there already when the limits begin stays allowed
+        own = [x.name for d in (".local/share/flatpak/app", ".local/share/doodle/apps") for x in (Path(u.pw_dir) / d).glob("*") if x.is_dir()]
+        k["cfg"]["allowed"] = sorted({*k["cfg"]["allowed"], *own})
+    _live.setdefault(name, {"news": [], "n": 0}).update(over=None, warned=None)
+    save(name)
+    filter_web()
+    _wake.set()
+
+def filter_web():
+    """On while any child here has limits and "Block adult websites": the whole computer asks a family-safe DNS server."""
+    try:
+        want = any(load(p.pw_name)["cfg"].get("filter") and load(p.pw_name)["cfg"]["on"] for p in children() if _file(p.pw_name).exists() or p.pw_name in _kids)
+        if want == FILTER.exists():
+            return
+        if want:
+            FILTER.parent.mkdir(parents=True, exist_ok=True)
+            FILTER.write_text("# Settings › Family › Block adult websites\n[global-dns]\n\n[global-dns-domain-*]\nservers=1.1.1.3,1.0.0.3,2606:4700:4700::1113,2606:4700:4700::1003\n")
+        else:
+            FILTER.unlink(missing_ok=True)
+        _run("systemctl", "reload", "NetworkManager")
+        log(f"family: adult websites {'blocked' if want else 'allowed'}")
+    except OSError as e:
+        log(f"family: filter ({type(e).__name__})")
+
+# ---------------------------------------------------------------- letters to and from the parent's computer
+def code_keys(code):
+    """The code ties two computers together: one half finds the letterbox, the other half locks the letters."""
+    c = re.sub(r"[^A-Z0-9]", "", str(code).upper())
+    if len(c) != 20:
+        raise ValueError("The code has 20 letters and digits.")
+    k = hashlib.scrypt(c.encode(), salt=b"doodle-family", n=2**14, r=8, p=1, dklen=48)
+    return k[:16].hex(), k[16:]
+
+def _aes(key):
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    return AESGCM(key)
+
+def seal(key, lane, d):
+    n = os.urandom(12)
+    return base64.b64encode(n + _aes(key).encrypt(n, json.dumps(d).encode(), lane.encode())).decode()
+
+def unseal(key, lane, t):
+    b = base64.b64decode(t)
+    return json.loads(_aes(key).decrypt(b[:12], b[12:], lane.encode()))
+
+def _valid_server_url(u):
+    u = str(u or "").strip().rstrip("/")
+    return u if re.fullmatch(r"https?://[A-Za-z0-9._~:\[\]-]+(?:/[^\s]*)?", u) else ""
+
+def server(k):
+    s = (k["cfg"]["parent"] or {}).get("server")
+    if s:
+        return _valid_server_url(s)
+    try:
+        m = re.search(r"^(?:url=)?(https?://\S+)\s*$", CLOUD.read_text(), re.M)
+        return _valid_server_url(m.group(1)) if m else ""
+    except OSError:
+        return ""
+
+def http(method, url, body=None):
+    r = urllib.request.Request(url, method=method, data=None if body is None else json.dumps(body).encode(), headers={"User-Agent": "DoodleOS", "Content-Type": "application/json"})
+    with urllib.request.urlopen(r, timeout=20) as a:
+        return json.loads(a.read(5_000_000) or b"{}")
+
+_mail = {}                                                       # name -> when to send and fetch next
+_post = threading.Event()
+
+def post_soon(name):
+    _mail.setdefault(name, {})["send"] = 0
+    _mail[name]["fast"] = time.time() + 900                      # somebody waits for an answer
+    _post.set()
+
+def letters(name):
+    """One exchange: our news go out, the parent's changes come in. Each letter has a higher number than the last one,
+    so an old letter can't be played again."""
+    with _lock:
+        k = load(name)
+        par, base = k["cfg"]["parent"], server(k)
+        if not par or not base:
+            return
+        key, box = base64.b64decode(par["key"]), f"{base}/v1/box/{par['box']}"
+        v, m = view(name), _mail.setdefault(name, {})
+    s = json.dumps({x: y for x, y in v.items() if x not in ("left", "used", "days")}, sort_keys=True)
+    if m.get("send", 0) <= time.time() or s != m.get("last"):
+        http("POST", box + "/child", {"data": seal(key, "child", {"at": time.time(), "state": v})})
+        m.update(send=time.time() + 600, last=s)       # every 10 minutes, so a parent sees it's awake
+    for l in http("GET", f"{box}/parent?after={par.get('after', 0)}")["letters"]:
+        with _lock:
+            par["after"] = max(par.get("after", 0), l["n"])
+            try:
+                d = unseal(key, "parent", l["data"])
+                if d["at"] <= k["seen"]:
+                    continue
+                k["seen"] = d["at"]
+                if time.time() - d["at"] > 7 * 86400:
+                    continue
+                log(f"family: the parent's computer changes {d['do']} for {name}")
+                if d["do"] == "set":
+                    change(name, d["patch"])
+                elif d["do"] == "answer":
+                    answer(name, d["id"], d["yes"], d.get("minutes", 0))
+                elif d["do"] == "more":
+                    more(name, d["minutes"])
+                    say(name, kind="answer", yes=True, what="time", name="", minutes=int(d["minutes"]))
+                elif d["do"] == "note":
+                    say(name, kind="note", text=str(d.get("text", ""))[:200])
+                elif d["do"] == "leave":
+                    k["cfg"]["parent"] = None
+                m["send"] = 0
+            except Exception as e:                               # a broken letter is skipped, the next one may be fine
+                log(f"family: letter skipped ({type(e).__name__})")
+            save(name)
+    if m.get("send") == 0 and k["cfg"]["parent"]:                # tells the parent that it arrived
+        http("POST", box + "/child", {"data": seal(key, "child", {"at": time.time(), "state": view(name)})})
+        m.update(send=time.time() + 600, last=None)
+
+def mail():
+    """Only while the child is at the computer: every 20 seconds while a question is open, else every five minutes."""
+    while True:
+        _post.wait(5)
+        _post.clear()
+        for name in list(_kids):
+            m, k = _mail.setdefault(name, {}), _kids[name]
+            here = time.time() - _live.get(name, {}).get("here", 0) < 60
+            if not k["cfg"]["parent"] or time.time() < m.get("next", 0) and m.get("send") != 0:
+                continue
+            fast = m.get("fast", 0) > time.time() and any(a["state"] == "open" for a in k["asks"])
+            m["next"] = time.time() + (20 if fast or os.environ.get("DOODLE_FAMILY_ANY") else 120 if here else 900)   # Pause arrives within two minutes
+            try:
+                letters(name)
+            except urllib.error.HTTPError as e:
+                if e.code == 404:                                # the parent took this computer off the list
+                    with _lock:
+                        k["cfg"]["parent"] = None
+                        save(name)
+            except (OSError, ValueError, KeyError) as e:
+                m["next"] = time.time() + 30                     # just woke up, the network comes in a moment
+                log(f"family: no letters ({type(e).__name__})")
+
+def connect(name, code, base=""):
+    if base:
+        base = _valid_server_url(base)
+        if not base:
+            raise ValueError("That server address isn't valid.")
+    box, key = code_keys(code)
+    k = load(name)
+    old, k["cfg"]["parent"] = k["cfg"]["parent"], {"box": box, "key": base64.b64encode(key).decode(), "after": 0, **({"server": base} if base else {})}
+    try:
+        if not server(k):
+            raise ValueError("The DoodleOS cloud isn't open yet. Limits on this computer work without it.")
+        k["seen"] = 0
+        _mail[name] = {}
+        letters(name)
+    except urllib.error.HTTPError:
+        k["cfg"]["parent"] = old
+        raise ValueError("That code doesn't work. Make a new one on the parent's computer.")
+    except (OSError, ValueError) as e:
+        k["cfg"]["parent"] = old
+        raise ValueError(str(e) if isinstance(e, ValueError) else "The parent's computer can't be reached. Is there internet?")
+    save(name)
+
+# ---------------------------------------------------------------- the door for the desktop
+def handle(uid, q):
+    """Who asks is told by the kernel, not by the one who asks."""
+    do, me = q.get("do"), None
+    try:
+        me = pwd.getpwuid(uid).pw_name
+    except KeyError:
+        pass
+    with _lock:
+        if do == "mine":
+            if is_admin(uid) or not me:
+                return {"on": False}
+            l = _live.get(me, {"news": [], "n": 0})
+            return {**view(me), "on": load(me)["cfg"]["on"], "news": [x for x in l["news"] if x["n"] > int(q.get("after", 0)) and time.time() - x["at"] < 60], "n": l["n"]}
+        if do == "ask" and me and not is_admin(uid):
+            a = ask(me, "app" if q.get("app") else "time", q.get("app") and str(q["app"])[:160], q.get("name"))
+            return {"ok": True, "id": a["id"]}
+        if not is_admin(uid):
+            raise ValueError("Only a parent can do that.")
+        if do == "children":
+            return {"children": [view(p.pw_name) for p in children()]}
+        if uid != 0:                                             # looking is fine, changing needs the password (doodle-admin)
+            raise ValueError("Changing this needs an administrator's password.")
+        n = str(q.get("user", ""))
+        if do not in ("set", "answer", "more", "connect", "leave", "note"):
+            raise ValueError("Unknown")
+        if n not in {p.pw_name for p in children()}:
+            raise ValueError("Limits are only for accounts that aren't administrators. Change that first in Settings › Users.")
+        if do == "set":
+            change(n, q["patch"])
+        elif do == "answer":
+            answer(n, q["id"], q["yes"], q.get("minutes", 0))
+        elif do == "more":
+            more(n, q["minutes"])
+            save(n)
+            say(n, kind="answer", yes=True, what="time", name="", minutes=int(q["minutes"]))
+        elif do == "connect":
+            connect(n, q["code"], q.get("server", ""))
+        elif do == "leave":
+            load(n)["cfg"]["parent"] = None
+            save(n)
+        elif do == "note":
+            say(n, kind="note", text=str(q.get("text", ""))[:200])
+        if do in ("set", "answer", "more"):
+            _mail.setdefault(n, {})["send"] = 0
+        return {"children": [view(p.pw_name) for p in children()]}
+
+def serve():
+    Path(SOCK).unlink(missing_ok=True)
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.bind(SOCK)
+    os.chmod(SOCK, 0o666)
+    s.listen(16)
+    def one(c):
+        with c:
+            try:
+                c.settimeout(30)
+                uid = struct.unpack("3i", c.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))[1]
+                b = b""
+                while not b.endswith(b"\n") and len(b) < 200_000:
+                    x = c.recv(65536)
+                    if not x:
+                        break
+                    b += x
+                try:
+                    r = handle(uid, json.loads(b))
+                except (ValueError, KeyError, TypeError) as e:
+                    r = {"error": str(e) if isinstance(e, ValueError) else "That didn't work."}
+                c.sendall(json.dumps(r).encode() + b"\n")
+            except OSError:
+                pass
+    while True:
+        c, _ = s.accept()
+        threading.Thread(target=one, args=(c,), daemon=True).start()
+
+if __name__ == "__main__":
+    ROOT.mkdir(parents=True, exist_ok=True)
+    for f in ROOT.glob("*.json"):
+        load(f.stem)
+    filter_web()
+    threading.Thread(target=loop, daemon=True).start()
+    threading.Thread(target=mail, daemon=True).start()
+    serve()

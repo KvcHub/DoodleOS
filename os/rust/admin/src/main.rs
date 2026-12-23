@@ -5,22 +5,36 @@
 //!   set-locale LANG                     user-add NAME FULLNAME admin|standard   (password on stdin)
 //!   user-delete NAME keep-files|delete-files                user-password NAME  (password on stdin)
 //!   user-admin NAME on|off              user-fullname NAME FULLNAME
+//!   count                    (doodle-count.service) how much each app sends and receives
+//!   go-back TIME yes|no   versions-forget   versions-clear   versions-set on|off   (services/keeper)
+//!   reset keep|erase|cancel   (Settings › Reset: at the next start, by services/keeper; "erase" keeps only the caller's account)
 //!   snapshot LABEL                      rollback SNAPSHOT   (undo an update: the system goes back, your files stay)
 //!   update       (installs every system update; a snapshot comes first)
 //!   clean-system                        install-wine | remove-wine
-//!   door sync|close                      boot-windows
+//!   door sync|close|(phone|nearby|camera|screen|reach|mover)[-close]        boot-windows | family
+//!   boot-first ID | boot-next ID | boot-menu SECONDS     guest on|off
+//!   kiosk on | off     (what it shows on stdin)          disk-password   (old and new on stdin)
+//!   disk-recovery on|off   (the disk's password on stdin; "on" prints the key)
+//!   ocr-language LANG
 //!   firewall on|off                     auto-updates on|off      av-update
+//!   power-tune on|off   (tune for the battery by itself)        firmware refresh|update DEVICE-ID
+mod count;
+
 use std::ffi::{CStr, CString};
-use std::io::{BufRead, Write};
+use std::io::{BufRead, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-const GROUPS: &[&str] = &["netdev", "plugdev", "video", "audio", "render", "input", "bluetooth", "lpadmin", "scanner"];
+// Not "input": whoever is in it can read every key typed on this computer, also by others. The desktop and games don't need it.
+const GROUPS: &[&str] = &["netdev", "plugdev", "video", "audio", "render", "bluetooth", "lpadmin", "scanner"];
 const SNAPS: &str = "/.snapshots";
 const TOP: &str = "/run/doodle-top";
 const AUTO_UPDATES: &str = "/etc/apt/apt.conf.d/20doodleos-auto-upgrades";
 
 fn die(msg: &str) -> ! {
+    for what in ["old", "new"] {
+        let _ = std::fs::remove_file(key_path(what)); // a password in a file never outlives this program
+    }
     eprintln!("{msg}");
     std::process::exit(1);
 }
@@ -127,6 +141,17 @@ fn getpw(name: &str) -> Option<User> {
     Some(User { name: unsafe { CStr::from_ptr(p.pw_name) }.to_string_lossy().into_owned(), uid: p.pw_uid })
 }
 
+fn getpw_uid(uid: i64) -> Option<String> {
+    if !(1000..60000).contains(&uid) {
+        return None;
+    }
+    let p = unsafe { libc::getpwuid(uid as libc::uid_t) };
+    if p.is_null() {
+        return None;
+    }
+    Some(unsafe { CStr::from_ptr((*p).pw_name) }.to_string_lossy().into_owned())
+}
+
 fn person(name: &str) -> User {
     if !valid_name(name) {
         die("bad username");
@@ -200,7 +225,10 @@ fn snapshot(label: &str) {
     let dest = format!("{SNAPS}/{name}");
     run("btrfs", &["subvolume", "snapshot", "-r", "/", &dest]);
     if quiet("mountpoint", &["-q", "/boot"]) {
-        run("tar", &["--one-file-system", "--exclude=./efi", "--exclude=./lost+found", "-C", "/boot", "-cf", &format!("{dest}.boot.tar"), "."]);
+        let btar = format!("{dest}.boot.tar");
+        run("tar", &["--one-file-system", "--exclude=./efi", "--exclude=./lost+found", "-C", "/boot", "-cf", &btar, "."]);
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&btar, std::fs::Permissions::from_mode(0o600));
     }
     let mut auto: Vec<String> = std::fs::read_dir(SNAPS)
         .map(|d| d.flatten().filter(|e| e.path().is_dir()).map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| is_auto_snapshot(n)).collect())
@@ -253,6 +281,9 @@ fn rollback(name: &str) {
             }
         }
         run("btrfs", &["subvolume", "snapshot", &format!("{TOP}/@snapshots/{name}"), &format!("{TOP}/@.new")]);
+        // So that this one isn't offered again (Settings and the start-up menu look here).
+        let _ = std::fs::create_dir_all(format!("{TOP}/@.new/var/lib/doodle"));
+        let _ = std::fs::write(format!("{TOP}/@.new/var/lib/doodle/undone"), format!("{name}\n"));
         std::fs::rename(format!("{TOP}/@"), format!("{TOP}/@.undone")).unwrap_or_else(|e| die(&e.to_string()));
         std::fs::rename(format!("{TOP}/@.new"), format!("{TOP}/@")).unwrap_or_else(|e| die(&e.to_string()));
     });
@@ -262,6 +293,9 @@ fn rollback(name: &str) {
     }
     let tar = format!("{SNAPS}/{name}.boot.tar");
     if quiet("mountpoint", &["-q", "/boot"]) && Path::new(&tar).exists() {
+        if !quiet("tar", &["-tf", &tar]) {
+            die("The saved start-up archive is damaged, so /boot was left untouched.");
+        }
         for e in std::fs::read_dir("/boot").into_iter().flatten().flatten() {
             let n = e.file_name();
             if n == "efi" || n == "lost+found" {
@@ -333,6 +367,162 @@ fn auto_updates(on: bool) {
     std::fs::write(AUTO_UPDATES, text).unwrap_or_else(|e| die(&e.to_string()));
 }
 
+// ---------------------------------------------------------------- start-up systems (UEFI)
+fn boot_text() -> String {
+    format!("\n{}", run("efibootmgr", &[]))
+}
+
+fn boot_order() -> Vec<String> {
+    boot_text().lines().find_map(|l| l.strip_prefix("BootOrder: ").map(|o| o.split(',').map(|x| x.trim().to_string()).filter(|x| is_boot_id(x)).collect())).unwrap_or_default()
+}
+
+fn is_boot_id(i: &str) -> bool {
+    i.len() == 4 && i.chars().all(|c| c.is_ascii_digit() || ('A'..='F').contains(&c))
+}
+
+fn boot_id(i: &str) -> String {
+    if !is_boot_id(i) {
+        die("bad start-up entry");
+    }
+    i.to_string()
+}
+
+// ---------------------------------------------------------------- accounts that forget everything (guest, kiosk)
+/// An account without a password and without rights. Its home folder is thrown away and made new before every login and after
+/// every logout (a drop-in for its systemd user manager, run as root), and at every start of the computer.
+fn throwaway(name: &str, full: &str, on: bool) {
+    let mark = format!("/etc/doodleos/{name}.account");
+    let ours = Path::new(&mark).exists();
+    let have = getpw(name);
+    if have.is_some() && !ours {
+        die(&format!("There's already an account called “{name}”. Rename or remove it first."));
+    }
+    let logind = format!("/etc/systemd/logind.conf.d/doodleos-{name}.conf");
+    let tmp = format!("/etc/tmpfiles.d/doodleos-{name}.conf");
+    let dropin = |uid: u32| format!("/etc/systemd/system/user@{uid}.service.d");
+    let put = |f: &str, t: String| {
+        let p = Path::new(f);
+        if std::fs::create_dir_all(p.parent().unwrap_or(Path::new("/"))).and_then(|_| std::fs::write(p, t)).is_err() {
+            die(&format!("{f} can't be written."));
+        }
+    };
+    if on {
+        if have.is_none() {
+            put(&mark, "Made by Settings > Users\n".into());
+            run("useradd", &["-m", "-K", "HOME_MODE=0700", "-s", "/bin/bash", "-c", full, "-K", "UID_MIN=1000", name]);
+        }
+        run("passwd", &["-d", name]);
+        let u = getpw(name).unwrap_or_else(|| die("The account couldn't be made."));
+        let clean = format!("/usr/lib/doodle/fresh-home {name}");
+        put(&format!("{}/doodleos.conf", dropin(u.uid)), format!("# This account forgets everything\n[Service]\nExecStartPre=+{clean}\nExecStopPost=+{clean}\n"));
+        // Whatever it left running ends with the session, so nothing writes after the clean-up.
+        put(&logind, format!("[Login]\nUserStopDelaySec=0\nKillUserProcesses=yes\nKillOnlyUsers={}\n", kill_only(name, true)));
+        put(&tmp, format!("R! /home/{name}\n"));
+        let other = format!("/etc/systemd/logind.conf.d/doodleos-{}.conf", if name == "guest" { "kiosk" } else { "guest" });
+        if Path::new(&other).exists() {
+            let _ = std::fs::remove_file(&other); // one file names them both
+        }
+    } else {
+        if let (true, Some(u)) = (ours, &have) {
+            quiet("loginctl", &["terminate-user", name]);
+            quiet("systemctl", &["stop", &format!("user@{}.service", u.uid)]);
+            let _ = std::fs::remove_dir_all(dropin(u.uid));
+            run("userdel", &["-r", "-f", name]);
+        }
+        for f in [&mark, &logind, &tmp] {
+            let _ = std::fs::remove_file(f);
+        }
+        let left = kill_only(name, false);
+        if !left.is_empty() {
+            put(&format!("/etc/systemd/logind.conf.d/doodleos-{left}.conf"), format!("[Login]\nUserStopDelaySec=0\nKillUserProcesses=yes\nKillOnlyUsers={left}\n"));
+        }
+    }
+    quiet("systemctl", &["daemon-reload"]);
+    quiet("systemctl", &["reload", "systemd-logind.service"]);
+}
+
+/// The accounts that forget everything: this one (or not any more), and the other one when it's on.
+fn kill_only(name: &str, with: bool) -> String {
+    ["guest", "kiosk"].into_iter().filter(|n| if *n == name { with } else { Path::new(&format!("/etc/doodleos/{n}.account")).exists() }).collect::<Vec<_>>().join(" ")
+}
+
+// ---------------------------------------------------------------- the locked disk (LUKS)
+const RECOVERY_SLOT: &str = "31";
+
+fn key_path(what: &str) -> String {
+    format!("/run/doodle-key-{}-{what}", std::process::id())
+}
+
+/// A password in a file that only root can read, in memory (tmpfs), gone when this ends.
+struct KeyFile(String);
+
+impl KeyFile {
+    fn new(what: &str, key: &str) -> KeyFile {
+        use std::os::unix::fs::OpenOptionsExt;
+        let p = key_path(what);
+        let _ = std::fs::remove_file(&p);
+        match std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&p) {
+            Ok(mut f) => {
+                let _ = f.write_all(key.as_bytes());
+            }
+            Err(e) => die(&format!("{p}: {e}")),
+        }
+        KeyFile(p)
+    }
+}
+
+impl Drop for KeyFile {
+    fn drop(&mut self) {
+        if let Ok(len) = std::fs::metadata(&self.0).map(|m| m.len() as usize) {
+            if let Ok(mut f) = std::fs::OpenOptions::new().write(true).open(&self.0) {
+                let _ = f.write_all(&vec![0u8; len.min(4096)]);
+            }
+        }
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+fn lines(n: usize) -> Vec<String> {
+    let mut out: Vec<String> = std::io::stdin().lock().lines().take(n).map_while(Result::ok).collect();
+    out.resize(n, String::new());
+    if out.iter().any(|l| l.len() > 500 || l.contains('\0')) {
+        die("bad password");
+    }
+    out
+}
+
+/// The partition under /dev/mapper/doodle-root.
+fn locked_disk() -> String {
+    let t = command("cryptsetup").args(["status", "doodle-root"]).output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
+    t.lines().find_map(|l| l.trim().strip_prefix("device:")).map(|d| d.trim().to_string()).filter(|d| d.starts_with("/dev/")).unwrap_or_else(|| die("This computer's disk isn't locked."))
+}
+
+fn check_key(dev: &str, key: &KeyFile) {
+    if !quiet("cryptsetup", &["open", "--test-passphrase", "--key-file", &key.0, dev]) {
+        die("That isn't the disk's password.");
+    }
+}
+
+fn is_recovery_slot(dev: &str, key: &KeyFile) -> bool {
+    quiet("cryptsetup", &["open", "--test-passphrase", "--key-slot", RECOVERY_SLOT, "--key-file", &key.0, dev])
+}
+
+/// Six groups of five digits: about 99 bits, and easy to type at the start, where the keyboard layout may be another one.
+fn recovery_key() -> String {
+    let mut r = std::fs::File::open("/dev/urandom").unwrap_or_else(|e| die(&e.to_string()));
+    let mut digits = String::new();
+    let mut b = [0u8; 1];
+    while digits.len() < 30 {
+        if r.read_exact(&mut b).is_err() {
+            die("no random numbers");
+        }
+        if b[0] < 250 {
+            digits.push((b'0' + b[0] % 10) as char);
+        }
+    }
+    digits.as_bytes().chunks(5).map(|c| String::from_utf8_lossy(c).into_owned()).collect::<Vec<_>>().join("-")
+}
+
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     if unsafe { libc::geteuid() } != 0 {
@@ -341,10 +531,11 @@ fn main() {
     let caller: i64 = std::env::var("PKEXEC_UID").ok().and_then(|v| v.parse().ok()).unwrap_or(-1);
     let cmd = a.first().map(String::as_str).unwrap_or_else(|| die("usage: doodle-admin ACTION …"));
     match cmd {
+        "count" if caller < 0 => count::main(),
         "set-locale" => set_locale(arg(&a, 1)),
         "user-add" => {
             let (name, full, kind) = (arg(&a, 1), full_ok(arg(&a, 2)), arg(&a, 3));
-            if !valid_name(name) || name == "root" || name == "user" {
+            if !valid_name(name) || ["root", "user", "guest", "kiosk"].contains(&name) {
                 die("Usernames use lowercase letters and numbers, and start with a letter.");
             }
             if getpw(name).is_some() {
@@ -356,7 +547,9 @@ fn main() {
             }
             let groups: Vec<&str> = groups.into_iter().filter(|g| group_members(g).is_some()).collect();
             let pw = password();
-            run("useradd", &["-m", "-s", "/bin/bash", "-c", full, "-G", &groups.join(","), name]);
+            run("useradd", &["-m", "-K", "HOME_MODE=0700", "-s", "/bin/bash", "-c", full, "-G", &groups.join(","), name]);
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(format!("/home/{name}"), std::fs::Permissions::from_mode(0o700));
             run_input("chpasswd", &[], Some(&format!("{name}:{pw}\n")));
         }
         "user-delete" => {
@@ -413,10 +606,20 @@ fn main() {
                 }
                 pkgs.push("wine32:i386"); // many Windows programs are still 32-bit
             }
-            run("apt-get", &["update", "-q"]);
-            let mut args = vec!["install", "-y", "-q", "--no-install-recommends"];
+            // Hotel and phone Wi-Fi drop out, and a second Windows program opened meanwhile starts this too: wait for the
+            // other install (lock timeout), try three times, and don't give up on a list refresh that only half worked.
+            let mut args = vec!["-o", "DPkg::Lock::Timeout=600", "-o", "Acquire::Retries=5", "install", "-y", "-q", "--no-install-recommends"];
             args.extend(pkgs);
-            run("apt-get", &args);
+            for n in 1..=3 {
+                quiet("apt-get", &["-o", "DPkg::Lock::Timeout=600", "-o", "Acquire::Retries=5", "update", "-q"]);
+                if quiet("apt-get", &args) && quiet("sh", &["-c", "command -v wine"]) {
+                    break;
+                }
+                if n == 3 {
+                    run("apt-get", &args); // the last try says what went wrong
+                }
+                std::thread::sleep(std::time::Duration::from_secs(10));
+            }
         }
         "remove-wine" => {
             quiet("apt-get", &["purge", "-y", "-q", "wine", "wine64", "wine32:i386", "libwine", "libwine:i386", "fonts-wine"]);
@@ -484,6 +687,122 @@ fn main() {
                 None => die("There's no Windows on this computer."),
             }
         }
+        "boot-first" => {
+            let id = boot_id(arg(&a, 1));
+            let now = boot_order();
+            if !boot_text().contains(&format!("\nBoot{id}")) {
+                die("That system isn't there any more.");
+            }
+            let order: Vec<String> = std::iter::once(id.clone()).chain(now.into_iter().filter(|x| *x != id)).collect();
+            run("efibootmgr", &["-q", "-o", &order.join(",")]);
+        }
+        "boot-next" => {
+            run("efibootmgr", &["-q", "-n", &boot_id(arg(&a, 1))]);
+        }
+        "boot-menu" => {
+            // How long the start-up menu waits; 0 = it only shows with Esc (or when GRUB finds another system, as before).
+            let n: u32 = arg(&a, 1).parse().unwrap_or_else(|_| die("boot-menu SECONDS"));
+            let f = "/etc/default/grub.d/60-doodleos-menu.cfg";
+            if n == 0 {
+                let _ = std::fs::remove_file(f);
+            } else if std::fs::write(f, format!("# Settings > Start-up Systems\nGRUB_TIMEOUT={}\nGRUB_TIMEOUT_STYLE=menu\n", n.min(60))).is_err() {
+                die("The start-up menu's settings can't be written.");
+            }
+            run("update-grub", &[]);
+        }
+        "guest" => match arg(&a, 1) {
+            "on" => throwaway("guest", "Guest", true),
+            "off" => throwaway("guest", "Guest", false),
+            _ => die("guest on|off"),
+        },
+        "kiosk" => match arg(&a, 1) {
+            "on" => {
+                let mut line = String::new();
+                let _ = std::io::stdin().lock().take(4000).read_line(&mut line);
+                let line = line.trim();
+                // Only doodle-kiosk reads it, as the kiosk's own account; here it just has to be one line of JSON.
+                if !line.starts_with('{') || !line.ends_with('}') || line.chars().any(|c| c.is_control()) {
+                    die("bad kiosk settings");
+                }
+                throwaway("kiosk", "Kiosk", true);
+                if std::fs::write("/etc/doodleos/kiosk.json", format!("{line}\n")).is_err() {
+                    die("The kiosk's settings can't be written.");
+                }
+            }
+            "off" => {
+                let _ = std::fs::remove_file("/etc/doodleos/kiosk.json");
+                throwaway("kiosk", "Kiosk", false);
+            }
+            _ => die("kiosk on|off"),
+        },
+        "disk-password" => {
+            let l = lines(2);
+            let dev = locked_disk();
+            let (old, new) = (KeyFile::new("old", &l[0]), KeyFile::new("new", &l[1]));
+            check_key(&dev, &old);
+            if l[1].chars().count() < 8 || l[1].chars().any(|c| (c as u32) < 32) {
+                die("Use at least 8 printable characters.");
+            }
+            if is_recovery_slot(&dev, &old) {
+                // Enroll the new password into a normal keyslot BEFORE retiring slot 31 so access can never be lost.
+                run("cryptsetup", &["luksAddKey", "--batch-mode", "--key-file", &old.0, &dev, &new.0]);
+                quiet("cryptsetup", &["luksKillSlot", "--batch-mode", "--key-file", &new.0, &dev, RECOVERY_SLOT]);
+                let _ = std::fs::remove_file("/var/lib/doodle/recovery-key");
+            } else {
+                run("cryptsetup", &["luksChangeKey", "--batch-mode", "--key-file", &old.0, &dev, &new.0]);
+            }
+        }
+        "disk-recovery" => {
+            let l = lines(1);
+            let dev = locked_disk();
+            let old = KeyFile::new("old", &l[0]);
+            check_key(&dev, &old);
+            if is_recovery_slot(&dev, &old) {
+                die("That’s your recovery key. Use Change Password first to set a new main disk password with it.");
+            }
+            let mark = "/var/lib/doodle/recovery-key";
+            quiet("cryptsetup", &["luksKillSlot", "--batch-mode", "--key-file", &old.0, &dev, RECOVERY_SLOT]);
+            let _ = std::fs::remove_file(mark);
+            if arg(&a, 1) == "on" {
+                let key = recovery_key();
+                let new = KeyFile::new("new", &key);
+                run("cryptsetup", &["luksAddKey", "--batch-mode", "--new-key-slot", RECOVERY_SLOT, "--key-file", &old.0, &dev, &new.0]);
+                let _ = std::fs::create_dir_all("/var/lib/doodle");
+                let _ = std::fs::write(mark, "Settings > Disk Lock made a recovery key. The key itself isn't kept anywhere.\n");
+                println!("{key}");
+            }
+        }
+        "go-back" | "versions-forget" | "versions-clear" | "versions-set" | "reset" => {
+            // Going back in time and older versions of files: services/keeper does it. Everybody only for themselves.
+            let me = getpw_uid(caller).unwrap_or_else(|| die("no such user"));
+            let mut k = std::process::Command::new("/usr/lib/doodle/doodle-keeper");
+            match cmd {
+                "go-back" => k.args(["go-back", arg(&a, 1), &me, if arg(&a, 2) == "yes" { "yes" } else { "no" }]),
+                "versions-forget" => k.args(["forget", &me]),
+                "versions-clear" => k.arg("clear"),
+                "reset" => k.args(["reset", match arg(&a, 1) { "keep" => "keep", "erase" => "erase", _ => "cancel" }, &me]),
+                _ => k.args(["set", if arg(&a, 1) == "on" { "on" } else { "off" }]),
+            };
+            let st = k.status().unwrap_or_else(|e| die(&e.to_string()));
+            std::process::exit(st.code().unwrap_or(1));
+        }
+        "family" => {
+            // Settings › Family: passes one change on to the family service, which only takes changes from root.
+            let mut line = String::new();
+            let _ = std::io::stdin().lock().read_line(&mut line);
+            let talk = || -> std::io::Result<String> {
+                let mut s = std::os::unix::net::UnixStream::connect("/run/doodle-family.sock")?;
+                s.write_all(line.trim_end().as_bytes())?;
+                s.write_all(b"\n")?;
+                let mut out = String::new();
+                std::io::BufReader::new(s).read_line(&mut out)?;
+                Ok(out)
+            };
+            match talk() {
+                Ok(o) => print!("{o}"),
+                Err(_) => die("Family isn't running on this computer. Restart it, then try again."),
+            }
+        }
         "door" => {
             // Settings › Sync: lets the other computer in through the firewall, for an hour at most.
             let door = |what: &str, extra: &str| {
@@ -496,7 +815,39 @@ fn main() {
                     door("add", " timeout 1h");
                 }
                 "close" => door("delete", ""),
-                _ => die("door sync|close"),
+                // Bring Your Things: the computer somebody used before may come in, for twelve hours at most.
+                how @ ("mover" | "mover-close") => {
+                    for (what, extra) in [("delete", ""), ("add", " timeout 12h")] {
+                        if what == "delete" || how == "mover" {
+                            let e = format!("{{ tcp . 1823{extra}, udp . 1823{extra}, tcp . 1824{extra} }}");
+                            let _ = Command::new("/usr/sbin/nft").args([what, "element", "inet", "doodle_firewall", "doors", &e]).stderr(Stdio::null()).status();
+                        }
+                    }
+                }
+                // Settings › Phone, Nearby Share, Phone as Camera: stays open, also after a restart. While the feature is off nothing listens there.
+                how => {
+                    let (name, open) = how.strip_suffix("-close").map(|n| (n, false)).unwrap_or((how, true));
+                    let l: Vec<String> = match name {
+                        "phone" => vec!["udp . 1816".to_string()],
+                        "nearby" => vec!["tcp . 17173".to_string()],
+                        "camera" => vec!["tcp . 17175".to_string()],
+                        "screen" => vec!["tcp . 17176".to_string(), "tcp . 17177".to_string()],     // Second Screen: its page and the picture
+                        "reach" => vec!["tcp . 17178".to_string()],                                  // One Mouse & Keyboard
+                        _ => die("door sync|close|phone|nearby|camera|screen|reach|mover"),
+                    };
+                    let (e, f) = (format!("{{ {} }}", l.join(", ")), format!("/etc/doodleos/doors.d/{name}.nft"));
+                    let nft = |what: &str| Command::new("/usr/sbin/nft").args([what, "element", "inet", "doodle_firewall", "doors", &e]).stderr(Stdio::null()).status();
+                    let _ = nft("delete");
+                    if open {
+                        let _ = nft("add");
+                        let made = std::fs::create_dir_all("/etc/doodleos/doors.d").and_then(|_| std::fs::write(&f, format!("# Written by Settings ({name})\nadd element inet doodle_firewall doors {e}\n")));
+                        if made.is_err() {
+                            die("The firewall's settings can't be written.");
+                        }
+                    } else {
+                        let _ = std::fs::remove_file(&f);
+                    }
+                }
             }
         }
         "auto-updates" => match arg(&a, 1) {
@@ -532,6 +883,47 @@ fn main() {
                 std::fs::remove_file(keep)
             };
         }
+        "power-tune" => {
+            // Settings › Battery & Power: tune for the battery by itself (the work is /usr/lib/doodle/power-tune)
+            let off = Path::new("/etc/doodleos/power-tune-off");
+            match arg(&a, 1) {
+                "on" => { let _ = std::fs::remove_file(off); }
+                "off" => {
+                    let _ = std::fs::create_dir_all("/etc/doodleos");
+                    if let Err(e) = std::fs::write(off, "# Settings › Battery & Power: tuning for the battery is off\n") { die(&format!("{e}")); }
+                }
+                _ => die("power-tune on|off"),
+            }
+            if !quiet("/usr/lib/doodle/power-tune", &[]) { die("The tuning didn't run."); }
+        }
+        "firmware" => {
+            // Settings › Software Update › Firmware (fwupd). The device id is fwupd's own: 40 hex characters.
+            match arg(&a, 1) {
+                "refresh" => {
+                    let o = Command::new("fwupdmgr").args(["refresh", "--force", "--assume-yes"]).output();
+                    if !o.map(|o| o.status.success()).unwrap_or(false) { die("Couldn't reach the firmware list. Are you online?"); }
+                }
+                "update" => {
+                    let dev = arg(&a, 2);
+                    if dev.len() != 40 || !dev.bytes().all(|b| b.is_ascii_hexdigit()) { die("bad device id"); }
+                    snapshot("before-firmware");
+                    let o = Command::new("fwupdmgr").args(["update", dev, "--assume-yes", "--no-reboot-check"]).stdin(Stdio::null()).output()
+                        .unwrap_or_else(|e| die(&format!("{e}")));
+                    let text = String::from_utf8_lossy(&o.stdout).to_string() + &String::from_utf8_lossy(&o.stderr);
+                    if !o.status.success() { die(text.lines().filter(|l| !l.trim().is_empty()).last().unwrap_or("The firmware update didn't work.")); }
+                    if text.to_lowercase().contains("reboot") || text.to_lowercase().contains("restart") { println!("restart"); }
+                }
+                _ => die("firmware refresh|update DEVICE-ID"),
+            }
+        }
+        "ocr-language" => {
+            // Copying text from pictures in one more language: only Debian's own packages for it, by name.
+            let l = arg(&a, 1);
+            if !(2..=12).contains(&l.len()) || !l.chars().all(|c| c.is_ascii_lowercase() || c == '-') || l.starts_with('-') {
+                die("unknown language");
+            }
+            run("apt-get", &["install", "-y", "-q", "--no-install-recommends", &format!("tesseract-ocr-{l}")]);
+        }
         "av-update" => {
             // freshclam checks every few hours by itself; this asks it to check now.
             run("systemctl", &["restart", "clamav-freshclam.service"]);
@@ -563,5 +955,10 @@ mod tests {
         assert!(!valid_snapshot("../../etc"));
         assert!(is_auto_snapshot("2026-12-10_103000-before-update"));
         assert!(!is_auto_snapshot("my-backup"));
+        assert!(is_boot_id("001F"));
+        assert!(!is_boot_id("1F"));
+        assert!(!is_boot_id("00;f"));
+        let k = recovery_key();
+        assert!(k.len() == 35 && k.split('-').all(|g| g.len() == 5 && g.chars().all(|c| c.is_ascii_digit())));
     }
 }

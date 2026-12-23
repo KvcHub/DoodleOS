@@ -1,8 +1,13 @@
 (function(){
   const STATIC_ITEMS = [
-    {g:'Quick Actions', t:'Download DoodleOS 1.04', s:'Intel/AMD (x86_64) & ARM64 ISOs, checksums, and no-USB installers', u:'/#download', b:'Download'},
+    {g:'Quick Actions', t:'Download DoodleOS', s:'Intel/AMD (x86_64) & ARM64 ISOs, checksums, and no-USB installers', u:'/#download', b:'Download'},
     {g:'Quick Actions', t:'Will it work on my computer?', s:'Take the 20-second hardware compatibility check (PC, Mac, MrChromebox)', u:'/hardware', b:'Quiz'},
     {g:'Quick Actions', t:'Install without a USB stick', s:'Step-by-step Windows & Linux no-USB installation guide', u:'/docs/install', b:'Guide'},
+    {g:'DoodleOS websites', t:'SwitchToDoodleOS', s:'Bring your files, pictures, music and bookmarks from Windows, a Mac or Linux', u:'https://doodleos-switch.kvchub.com/', b:'Move'},
+    {g:'DoodleOS websites', t:'DoodleOS Academy', s:'20 short video lessons: watch one, try it, tick it off', u:'/academy/', b:'Learn'},
+    {g:'DoodleOS websites', t:'Doodle Account', s:'Sign in, set up your family, or lock a lost computer', u:'https://doodleos-cloud.kvchub.com/', b:'Account'},
+    {g:'DoodleOS websites', t:'Doodle Drop', s:'Send a file to any device with a code', u:'https://doodleos-cloud.kvchub.com/drop/', b:'Send'},
+    {g:'DoodleOS websites', t:'DoodleOS Developers', s:'Make your own app, on Mac, Windows or Linux', u:'https://doodleos-dev.kvchub.com/', b:'Build'},
     {g:'Quick Actions', t:'DoodleOS Blog', s:'15 long-form articles for everyday users and developers', u:'/blog/', b:'Blog'},
     {g:'Blog · For Everyone', t:'DoodleOS 1.03: What’s New & How to Upgrade', s:'Fresh ISOs, Wi-Fi fixes, Dock polish, and automatic updates', u:'/blog/1-03-release.html', b:'Release'},
     {g:'Blog · For Everyone', t:'Switching from Windows or macOS Without a USB Stick', s:'No flashing tools, no BIOS guesswork, Secure Boot ready', u:'/blog/switching-without-usb.html', b:'Guide'},
@@ -33,7 +38,7 @@
     btn.type = 'button';
     btn.className = 'spot-btn';
     btn.setAttribute('aria-label', 'Search DoodleOS');
-    btn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><span>Search</span><kbd>${isMac ? '⌘K' : 'Ctrl K'}</kbd>`;
+    btn.innerHTML = `<svg class="hd" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.7 3.8c3.86-.4 7.2 2.92 7.1 6.7-.08 4.3-2.81 6.86-6.9 7.1-3.72-.01-7.38-2.69-7.1-6.7-.03-3.9 2.91-6.7 7.3-7M16.1 16.2q2.25 1.76 4.5 4.5"/></svg><span>Search</span><kbd>${isMac ? '⌘K' : 'Ctrl K'}</kbd>`;
     btn.addEventListener('click', openSpot);
     topWrap.insertBefore(btn, dlBtn);
   }
@@ -47,7 +52,7 @@
   bg.innerHTML = `
     <div class="spot-box">
       <div class="spot-in">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <svg class="hd" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.7 3.8c3.86-.4 7.2 2.92 7.1 6.7-.08 4.3-2.81 6.86-6.9 7.1-3.72-.01-7.38-2.69-7.1-6.7-.03-3.9 2.91-6.7 7.3-7M16.1 16.2q2.25 1.76 4.5 4.5"/></svg>
         <input type="search" id="spot-q" placeholder="Search docs, blog articles, hardware, downloads…" autocomplete="off" spellcheck="false">
         <button type="button" class="spot-esc" id="spot-esc">ESC</button>
       </div>
@@ -69,7 +74,13 @@
     docsLoaded = true;
     fetch('/docs/search.json').then(r => r.ok ? r.json() : []).then(arr => {
       if (!Array.isArray(arr)) return;
-      const mapped = arr.map(d => ({
+      const mapped = arr.map(d => Array.isArray(d) ? ({
+        g: 'Documentation',
+        t: d[2] ? `${d[1]} — ${d[2]}` : (d[1] || ''),
+        s: String(d[3] || '').slice(0, 110),
+        u: d[0] || '/docs/',
+        b: 'Docs'
+      }) : ({
         g: 'Documentation',
         t: d.title || d.t || '',
         s: (d.about || d.s || d.body || '').slice(0, 110),

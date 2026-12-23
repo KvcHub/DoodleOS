@@ -1,0 +1,68 @@
+#!/usr/bin/python3
+"""Inside the kiosk's session: starts the page or the app, again and again, and fresh after nobody touched it for a while.
+`--config` prints the window manager's settings: full screen, and the keys that would open something else do nothing."""
+import configparser
+import json
+import os
+import shlex
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+conf = json.loads(Path("/etc/doodleos/kiosk.json").read_text())
+run = Path(os.environ.get("DOODLE_KIOSK", "/tmp"))
+BLOCK = ["A-F4", "A-Tab", "A-S-Tab", "F1", "F3", "F11", "F12", "C-F4", "A-F", "A-E", "A-Home", "A-Left", "A-Right", "A-D", "F6", "F10", "A-F1", "W-l", "Super_L", "Super_R"] + \
+        [f"C-{k}" for k in ("t", "n", "w", "q", "o", "s", "u", "j", "h", "l", "k", "d", "e", "g", "Tab", "S-Tab", "S-n", "S-t", "S-w", "S-q", "S-i", "S-j", "S-c", "S-b", "S-o", "S-m", "S-a", "S-r", "S-Delete", "Next", "Prior", "p", *"123456789")] + ["S-Escape", "XF86HomePage", "XF86Search", "XF86Mail", "XF86Explorer", "XF86WWW"]
+
+if "--config" in sys.argv:
+    keys = "".join(f'<keybind key="{k}"><action name="Execute" command="true"/></keybind>' for k in BLOCK)   # ("None" would hand the key to the app)
+    print(f"""<?xml version="1.0"?>
+<labwc_config>
+  <core><decoration>client</decoration><gap>0</gap></core>
+  <keyboard>{keys}<keybind key="C-A-S-q"><action name="Execute" command="/usr/lib/doodle/kiosk-app --leave"/></keybind></keyboard>
+  <mouse><context name="Client"><mousebind button="Left" action="Press"><action name="Focus"/><action name="Raise"/></mousebind></context></mouse>
+  <windowRules><windowRule identifier="*" serverDecoration="no"><action name="Maximize"/></windowRule></windowRules>
+</labwc_config>""")
+    sys.exit()
+if "--leave" in sys.argv:
+    (run / "leave").touch()
+    os.execvp("labwc", ["labwc", "--exit"])
+
+def command():
+    if conf["kind"] == "web":
+        prof = Path.home() / ".kiosk"
+        shutil.rmtree(prof, ignore_errors=True)            # no history, no sign-ins from the person before
+        return ["chromium", "--kiosk", "--no-first-run", "--noerrdialogs", "--disable-session-crashed-bubble", "--disable-features=Translate,TranslateUI", "--overscroll-history-navigation=0",
+                "--password-store=basic", "--autoplay-policy=no-user-gesture-required", f"--user-data-dir={prof}", conf["url"]]
+    for d in ("/usr/share/applications", "/var/lib/flatpak/exports/share/applications"):
+        f = Path(d) / conf["app"]
+        if f.is_file():
+            c = configparser.RawConfigParser(strict=False, interpolation=None, delimiters=("=",))
+            c.read(f, encoding="utf-8")
+            return [a for a in shlex.split(c["Desktop Entry"]["Exec"]) if not a.startswith("%") and a not in ("@@", "@@u")]
+    sys.exit("the kiosk's app isn't installed")
+
+child = None
+def fresh(*_):
+    if child and child.poll() is None:
+        os.killpg(child.pid, signal.SIGTERM)
+
+if "--fresh" in sys.argv:                                  # swayidle: nobody touched it for a while
+    os.kill(int((run / "pid").read_text()), signal.SIGUSR1)
+    sys.exit()
+signal.signal(signal.SIGUSR1, fresh)
+(run / "pid").write_text(str(os.getpid()))
+if conf.get("reset"):
+    subprocess.Popen(["swayidle", "-w", "timeout", str(int(conf["reset"]) * 60), "/usr/lib/doodle/kiosk-app --fresh"])
+while not (run / "leave").exists():
+    began = time.time()
+    child = subprocess.Popen(command(), start_new_session=True)
+    while child.poll() is None:
+        try:
+            child.wait()
+        except InterruptedError:
+            pass
+    time.sleep(3 if time.time() - began < 5 else 0.3)

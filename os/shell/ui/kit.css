@@ -74,3 +74,4 @@ button.item{width:100%;text-align:left}button.item:hover{background:var(--hover)
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 .shot *,.shot *::before,.shot *::after{animation:none!important;transition:none!important}
+:root[data-light=yes]{--sh:transparent}

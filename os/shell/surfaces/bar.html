@@ -15,8 +15,9 @@ html,body{background:transparent;overflow:hidden}
 .ws{display:inline-flex;gap:3px;padding:3px;border-radius:9px;background:var(--hover);margin-left:4px}
 .ws button{min-width:20px;height:20px;border-radius:6px;font-size:11px;font-weight:600;color:var(--soft);position:relative}.ws button:hover{background:var(--chip)}
 .ws button.on{background:var(--y);color:#403A1B}.ws button.has:not(.on)::after{content:"";position:absolute;left:50%;bottom:1px;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:currentColor}
-#rec{background:#b3261e;color:#fff;font-variant-numeric:tabular-nums;font-weight:600;font-size:12px}#rec:hover{background:#8f1e18}#rec .ic{width:14px;height:14px}
-#helping{background:var(--y);color:#403A1B;font-weight:600;font-size:12px}
+#using{font-size:12px;gap:6px}#using::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--y)}#using .ic{width:15px;height:15px}
+#rec,#helping{background:#b3261e;color:#fff;font-variant-numeric:tabular-nums;font-weight:600;font-size:12px}#rec:hover,#helping:hover{background:#8f1e18}#rec .ic,#helping .ic{width:14px;height:14px}
+#bell{position:relative}#bell.new::after{content:"";position:absolute;right:6px;top:4px;width:7px;height:7px;border-radius:50%;background:var(--y);box-shadow:0 0 0 1.5px var(--olive)}
 #focus .ic{width:15px;height:15px}
 .saver{color:light-dark(#8a6d00,#F5E636)}
 .pct{font-size:12px;font-variant-numeric:tabular-nums}
@@ -26,6 +27,7 @@ html,body{background:transparent;overflow:hidden}
   <span class="b" id="app" aria-live="polite">Desktop</span>
   <span class="ws hidden" id="ws" role="group" aria-label="Workspaces"></span>
   <span class="grow"></span>
+  <button class="b hidden" id="using"></button>
   <button class="b hidden" id="helping" title="Somebody sees your screen. Click to stop.">Sharing screen · Stop</button>
   <button class="b hidden" id="rec" title="Stop recording"></button>
   <button class="b hidden" id="focus" data-cmd="control-center"></button>
@@ -33,6 +35,7 @@ html,body{background:transparent;overflow:hidden}
   <button class="b" data-cmd="clipboard" title="Clipboard history (Super+V)" aria-label="Clipboard history" id="clipb"></button>
   <button class="b" data-cmd="spotlight" title="Search (Super+Space)" aria-label="Search" id="search"></button>
   <button class="b" data-cmd="control-center" title="Control Center" aria-label="Control Center" id="status"></button>
+  <button class="b" data-cmd="notifications" title="Notifications (Super+N)" aria-label="Notifications" id="bell"></button>
   <button class="b" data-cmd="calendar" id="clock" aria-label="Date and time"></button>
 </div>
 <script type="module" src="bar.js"></script>

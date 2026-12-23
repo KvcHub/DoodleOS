@@ -2,7 +2,9 @@
 import { $, api, on, ic, esc, followLook, host } from '../ui/kit.js';
 followLook();
 $('#logo').innerHTML = '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M8 30c-3-13 5-24 17-24s21 10 17 23c-2.5 8.5-9 12-17 12S10 38 8 30z" fill="#F5E636"/><circle cx="19" cy="24" r="2.6" fill="#403A1B"/><circle cx="30" cy="24" r="2.6" fill="#403A1B"/><path d="M20.5 31q4.5 3.5 9 0" stroke="#403A1B" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg>';
-$('#clipb').innerHTML = ic('clip'); $('#search').innerHTML = ic('search');
+$('#clipb').innerHTML = ic('clip'); $('#search').innerHTML = ic('search'); $('#bell').innerHTML = ic('bell');
+const bell = n => { $('#bell').classList.toggle('new', n > 0); $('#bell').title = n ? `${n} new notification${n > 1 ? 's' : ''} (Super+N)` : 'Notifications (Super+N)'; };
+api('notifications/unseen').then(d => bell(d.unseen)).catch(() => {}); on('notifications', d => bell(d.unseen));
 document.addEventListener('click', e => { const b = e.target.closest('[data-cmd]'); if (b) api('shell', { cmd: b.dataset.cmd }); });
 
 let look = {}, apps = {};
@@ -20,14 +22,14 @@ function drawStatus(s) {
   if (s.bt) h += ic('bt');
   h += ic(n.type === 'ethernet' ? 'globe' : n.wifi_on && n.name ? 'wifi' : 'wifioff');
   h += ic(s.muted || !s.volume ? 'mute' : 'vol');
-  if (s.dnd) h += ic('belloff');
+  $('#bell').innerHTML = ic(s.dnd ? 'belloff' : 'bell');
   if (s.phone) h += ic('phone');
   if (b) h += `<span class="row${s.low_power ? ' saver' : ''}" style="gap:4px">${ic(b.status === 'Charging' ? 'plug' : s.low_power ? 'leaf' : 'battery')}<span class="pct">${b.pct}%</span></span>`;
   $('#status').innerHTML = h;
   $('#focus').classList.toggle('hidden', !s.focus);
   if (s.focus) { $('#focus').innerHTML = `${ic(s.focus.icon)}<span class="small">${esc(s.focus.name)}</span>`; $('#focus').title = `${s.focus.name} focus is on`; }
   $('#helping').classList.toggle('hidden', !s.helping);
-  if (s.helping) $('#helping').textContent = s.helping === 'control' ? 'A friend is helping · Stop' : 'Sharing screen · Stop';
+  if (s.helping) $('#helping').textContent = s.helping === 'control' ? 'Helper has control · Stop' : 'Sharing screen · Stop';
   if (!!s.recording !== !!recSince) api('capture').then(drawRec).catch(() => {});
   const ai = s.ai || {};
   $('#ai').className = 'ai' + (ai.loaded ? ' loaded' : '');
@@ -46,8 +48,18 @@ function tickRec() {
 }
 setInterval(tickRec, 1000);
 on('capture', drawRec);
+$('#helping').onclick = () => api('sys/help', { action: 'stop' }).catch(() => {});
 $('#rec').onclick = () => api('capture/stop', {}).catch(() => {});
-$('#helping').onclick = () => api('help/stop', {}).catch(() => {});
+
+// An app sees or hears you, or sees the screen: its name and what it is, for as long as it lasts. A click shows the whole day.
+const USES = { cam: ['camera', 'camera'], mic: ['mic', 'microphone'], screen: ['window', 'screen'] };
+function drawUsing(l) {
+  const b = $('#using'), k = ['cam', 'mic', 'screen'].filter(x => l.some(a => a.kinds.includes(x))); b.classList.toggle('hidden', !l.length); if (!l.length) return;
+  b.innerHTML = k.map(x => ic(USES[x][0])).join('') + `<span class="small">${esc(l.length > 1 ? `${l.length} apps` : l[0].name.slice(0, 18))}</span>`;
+  b.title = l.map(a => `${a.name} is using your ${a.kinds.map(x => USES[x][1]).join(' and ')}`).join('\n');
+}
+api('using').then(d => drawUsing(d.using)).catch(() => {}); on('using', d => drawUsing(d.using));
+$('#using').onclick = () => api('act', { act: { type: 'settings', pane: 'today' } }).catch(() => {});
 
 // Workspaces: a number each; a dot when windows are there. Hidden when there's only one.
 let spaces = [], wsWins = [];
@@ -69,3 +81,11 @@ function drawApp(wins) {
 loadApps().then(() => api('dock').then(d => drawApp(d.windows)));
 on('apps', loadApps); on('windows', d => drawApp(d.windows));
 host({ type: 'ready' });
+
+// The tour asks where things are.
+on('shell', d => {
+  if (d.cmd !== 'tour-ask') return;
+  const at = {};
+  for (const id of ['logo', 'ws', 'search', 'clipb', 'status']) { const r = $('#' + id).getBoundingClientRect(); if (r.width) at[id] = [r.x, r.y, r.width, r.height].map(Math.round); }
+  api('shell', { cmd: 'tour-at', arg: at }).catch(() => {});
+});

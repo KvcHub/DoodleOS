@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds DoodleOS's native programs as doodleos-core_<version>_<arch>.deb:
 #   Rust  doodlerunner (AI service), doodle-admin (the one root helper), doodle-open (program sandbox),
-#         doodle-avd (Doodle Antivirus)
+#         doodle-avd (Doodle Antivirus), boot-splash (seamless logo handoff), doodle-crypto (E2EE cloud crypto)
 #   C     doodle-avscan (ClamAV's engine)          C++  doodle-avheur (DoodleOS's own detection rules)
 # Rust crates come from Debian's packages (librust-*-dev), so the build is offline and reproducible.
 # Run as root on Debian 13 of the architecture wanted (build-all.sh uses an amd64 chroot for amd64).
@@ -17,7 +17,7 @@ mkdir -p "$OUT" "$W"
 export DEBIAN_FRONTEND=noninteractive
 if [ "$(id -u)" = 0 ]; then
   apt-get install -y -q --no-install-recommends build-essential pkgconf dpkg-dev cargo rustc librust-libc-dev \
-    librust-serde-json-dev librust-sha2-dev libclamav-dev zlib1g-dev python3 >/dev/null
+    librust-serde-json-dev librust-sha2-dev libssl-dev libclamav-dev zlib1g-dev python3 >/dev/null
 fi
 
 # Cargo, offline, from /usr/share/cargo/registry (where Debian's librust-*-dev packages put the crates)
@@ -49,7 +49,7 @@ fi
 
 P=$W/pkg; rm -rf "$P"; mkdir -p "$P/DEBIAN" "$P/usr/lib/doodle" "$P/usr/bin" "$P/usr/lib/systemd/user"
 R=$CARGO_TARGET_DIR/release
-install -m755 "$R/doodlerunner" "$R/doodle-admin" "$R/doodle-avd" "$P/usr/lib/doodle/"
+install -m755 "$R/doodlerunner" "$R/doodle-admin" "$R/doodle-avd" "$R/boot-splash" "$R/doodle-crypto" "$P/usr/lib/doodle/"
 install -m755 "$R/doodle-open" "$P/usr/bin/doodle-open"
 install -m755 "$W/antivirus/doodle-avscan" "$W/antivirus/doodle-avheur" "$P/usr/lib/doodle/"
 cat > "$P/usr/lib/systemd/user/doodle-avd.service" <<'EOF'
@@ -77,7 +77,7 @@ EOF
 DOC=$P/usr/share/doc/doodleos-core; mkdir -p "$DOC"
 cat > "$DOC/copyright" <<'EOF'
 DoodleOS core programs. Their license is the DoodleOS Personal License: /usr/share/doc/doodleos-desktop/copyright,
-or https://github.com/Kvc899/DoodleOS/blob/main/LICENSE
+or https://github.com/KvcHub/DoodleOS/blob/main/LICENSE
 The virus scanners are the exception.
 doodle-avscan links to libclamav (ClamAV, © Cisco Systems, Inc. and contributors), licensed GPL-2.0; doodle-avscan
 and doodle-avheur are therefore distributed under GPL-2.0-or-later. Their source is in DoodleOS's os/antivirus.
@@ -92,9 +92,9 @@ Maintainer: DoodleOS <packages@doodleos.invalid>
 Section: admin
 Priority: optional
 Installed-Size: $SIZE
-Depends: libc6 (>= 2.36), libgcc-s1, libstdc++6 (>= 12), zlib1g, libclamav12 (>= 1.4), clamav-freshclam, bubblewrap, libnotify-bin, pkexec
-Breaks: doodleos-desktop (<< 1.0.202612101500)
-Replaces: doodleos-desktop (<< 1.0.202612101500)
+Depends: libc6 (>= 2.36), libgcc-s1, libstdc++6 (>= 12), libssl3t64 (>= 3.0.0), zlib1g, libclamav12 (>= 1.4), clamav-freshclam, bubblewrap, passt, nftables, libasound2-plugins, libnotify-bin, pkexec
+Breaks: doodleos-desktop (<< 2.0.202612180000)
+Replaces: doodleos-desktop (<< 2.0.202612180000)
 Description: DoodleOS core programs (Rust, C, C++)
  The on-device AI service, the administrator helper, the sandbox that runs programs from other
  systems, and Doodle Antivirus (real-time protection with ClamAV and DoodleOS's own detection).

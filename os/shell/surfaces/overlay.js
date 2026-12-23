@@ -1,13 +1,16 @@
 import { $, $$, api, on, host, ic, esc, appIcon, followLook } from '../ui/kit.js';
 import { install as installTools } from './tools.js';
+import { install as installTour } from './tour.js';
+import { install as installExtras } from './extras.js';
 import { install as installTalk, confirmCard, stepLine, refuseAll } from './talk.js';
 followLook();
 
 let mode = null;
-const DIM = { spot: 'dim', clip: 'dim', dlg: 'dim', layouts: 'dim', spaces: 'dim', talk: 'dim', writer: 'dim' };
+const DIM = { spot: 'dim', clip: 'dim', dlg: 'dim', layouts: 'dim', spaces: 'dim', talk: 'dim', writer: 'dim', pal: 'dim', trans: 'dim', got: 'dim' };
 const onClose = {};                      // panel id → what to do when it closes, however it closes
 function open(id) {
   if (mode && mode !== id) { $('#' + mode).classList.remove('on'); onClose[mode]?.(); }
+  else if (id === 'dlg' && mode === 'dlg') onClose.dlg?.();          // a new question over an old one: the old one wasn't answered
   $('#dockmenu').classList.remove('on');
   mode = id;
   $('#scrim').style.display = 'block';
@@ -133,6 +136,7 @@ $('#res').addEventListener('click', e => { const b = e.target.closest('.it'); if
 async function run(r) {
   const t = r.act.type;
   if (t === 'ai') return ask(r.act.q);
+  if (t === 'command') return api('palette/one?id=' + encodeURIComponent(r.act.id)).then(tools.command).catch(e => toast(e.message));
   try {
     const res = await api('act', { act: r.act });
     if (t === 'instant') {
@@ -173,36 +177,60 @@ function ask(q) {
   });
 }
 
-// ---------------------------------------------------------------- permission prompt (programs, incl. other systems' apps)
-const KINDS = { windows: 'Windows app', mac: 'Mac app', linux: 'Linux app', appimage: 'Linux app', flatpak: 'App package', deb: 'App package' };
+// ---------------------------------------------------------------- before something opens that can't be boxed in (Mac apps), or gets installed
 function permission(p) {
-  const note = {
-    windows: p.translator_ready ? 'Runs with the Windows translator (Wine).' : 'Runs with the Windows translator (Wine). It downloads once, the first time, so it takes no space until you need it.',
-    mac: 'The Mac translator is experimental: command-line tools often work, but most Mac apps with windows don’t yet.',
-    linux: 'Runs directly, no translator needed.', appimage: 'Runs directly, no translator needed.',
-  }[p.kind] || 'DoodleOS will open it safely.';
-  const mac = p.kind === 'mac';
+  const mac = p.kind === 'mac', pack = p.kind === 'deb' || p.kind === 'flatpak';
   $('#dlg').innerHTML = `<span style="width:48px;height:48px;border-radius:14px;background:var(--cream);display:grid;place-items:center;color:#403A1B">${ic('window')}</span>
-    <h2>Open “${esc(p.name)}”?</h2><p class="muted">${KINDS[p.kind] || 'Program'}. ${note}</p>
-    ${mac ? `<p class="small" style="margin-top:10px"><b>Not sandboxed:</b> the Mac translator can’t run inside DoodleOS’s sandbox yet, so this app could reach all your files and the internet. Open it only if you trust it.</p>` : `
-    <p style="font-weight:600;margin:14px 0 2px">Let it use</p>
-    <label class="chk"><input type="checkbox" data-p="docs" checked> Your Documents folder</label>
-    <label class="chk"><input type="checkbox" data-p="net"> The internet</label>
-    <label class="chk"><input type="checkbox" data-p="devices"> Microphone and camera</label>
-    <label class="chk" style="align-items:flex-start"><input type="checkbox" data-p="x11" style="flex:none;margin-top:1px"><span>The older display system (X11)<small class="muted" style="display:block;margin-top:2px">Only for programs that show no window without it. Programs using it can see each other’s windows.</small></span></label>
-    <p class="muted small" style="margin-top:6px">It runs in a sandbox with its own private folder. Everything else stays blocked. Change this any time in Settings › Privacy &amp; Security.</p>`}
-    <div class="acts2"><button class="btn" data-x="no">Don’t open</button><button class="btn primary" data-x="yes">${mac ? 'Open' : 'Allow and open'}</button></div>`;
+    <h2>${pack ? 'Install' : 'Open'} “${esc(p.name)}”?</h2>
+    ${mac ? `<p>Mac apps can reach all your files and the internet. Open it only if you trust it.</p><p class="muted small" style="margin-top:6px">Most Mac apps with windows don’t work yet.</p>`
+      : pack ? '<p class="muted">It’s an app package. It will be installed on this computer.</p>' : ''}
+    <div class="acts2"><button class="btn" data-x="no">${pack ? 'Don’t install' : 'Don’t open'}</button><button class="btn primary" data-x="yes">${pack ? 'Install' : 'Open'}</button></div>`;
   open('dlg');
-  $(mac ? '#dlg [data-x=no]' : '#dlg [data-x=yes]').focus();
+  $('#dlg [data-x=no]').focus();
   $('#dlg').onclick = async e => {
     const x = e.target.closest('[data-x]')?.dataset.x; if (!x) return;
-    const allow = $$('#dlg [data-p]:checked').map(c => c.dataset.p);
     close();
     if (x === 'yes') {
-      const r = await api('open', { path: p.path, allow }).catch(er => (toast(er.message), {}));
+      const r = await api('open', { path: p.path, allow: [] }).catch(er => (toast(er.message), {}));
       if (r.blocked) appBlocked(r);
     }
   };
+}
+
+// ---------------------------------------------------------------- a program needs something right now (rust/open/src/guard.rs): one question, one thing
+const APP_ASK = {
+  net: ['globe', 'use the internet', ''],
+  docs: ['folder', 'open your Documents folder', 'It could see and change everything in there.'],
+  devices: ['camera', 'use the camera', ''],
+  mic: ['mic', 'use the microphone', ''],
+  x11: ['window', 'use older windows', 'Apps with older windows can see each other’s windows.'],
+};
+let asking = null;                                       // the question on the screen; closing it any other way means "not now"
+function appPermission(p) {
+  const [icon, what, note] = APP_ASK[p.perm] || ['shield', 'use ' + p.perm, ''];
+  $('#dlg').innerHTML = `<span style="width:48px;height:48px;border-radius:14px;background:var(--cream);display:grid;place-items:center;color:#403A1B">${ic(icon)}</span>
+    <h2>Let “${esc(p.name)}” ${esc(what)}?</h2>
+    ${note ? `<p class="muted">${esc(note)}</p>` : ''}
+    <div class="acts2"><button class="btn" data-x="no">Don’t allow</button><button class="btn primary" data-x="yes">Allow</button></div>`;
+  open('dlg');
+  const me = asking = { p, at: Date.now() };
+  onClose.dlg = () => { onClose.dlg = null; notNow(); };
+  $('#dlg [data-x=no]').focus();
+  $('#dlg').onclick = e => {
+    const x = e.target.closest('[data-x]')?.dataset.x;
+    if (!x || asking !== me || Date.now() - me.at < 400) return;      // it came up under a click or a key meant for something else
+    asking = null;
+    close();
+    api('open/app-answer', { key: p.key, perm: p.perm, allow: x === 'yes' }).catch(er => toast(er.message));
+  };
+}
+function askGone(p) {                                    // the program was closed: so is its question
+  if (asking && asking.p.key === p.key && asking.p.perm === p.perm) { asking = null; close(); }
+}
+function notNow() {
+  if (!asking) return;
+  const { p } = asking; asking = null;
+  api('open/app-answer', { key: p.key, perm: p.perm, allow: null }).catch(() => {});
 }
 
 // ---------------------------------------------------------------- App Check and Doodle Antivirus stopped something
@@ -380,6 +408,8 @@ function drawCC() {
     ${tile('ai', ST.ai?.enabled, 'ai', 'AI', ST.ai?.enabled ? (ST.ai.model || 'No model yet') : 'Off')}
     ${tile('shot', false, 'screenshot', 'Screenshot', 'Or record')}
     ${b ? tile('saver', ST.low_power, 'leaf', 'Low power', ST.low_power ? 'On' : 'Off') : ''}
+    ${tile('near', false, 'wifi', 'Nearby Share', 'Send or get files')}
+    ${tile('caps', false, 'file', 'Captions', 'For any sound')}
     ${tile('phone', !!ST.phone, 'phone', 'Phone', ST.phone ? ST.phone.name || 'Connected' : 'Not connected')}
     ${tile('help', !!ST.helping, 'help', 'Remote help', ST.helping ? 'On' : 'Get or give')}
   </div>
@@ -400,7 +430,9 @@ $('#cc').addEventListener('click', async e => {
     if (t === 'saver') await api('sys/power', { action: 'low_power', on: !ST.low_power });
     if (t === 'focus') { if (ST.focus) await api('sys/focus', { action: 'off' }); else return CMDS['cc-focus'](); }
     if (t === 'night') return CMDS['cc-night'](ST.night || {});
-    if (t === 'phone') { api('act', { act: { type: 'settings', pane: 'phone' } }); return close(); }
+    if (t === 'near') return CMDS.nearby();
+    if (t === 'caps') { close(); return await api('captions/toggle', {}); }
+    if (t === 'phone') { api('act', { act: ST.phone ? { type: 'app', name: 'phone' } : { type: 'settings', pane: 'phone' } }); return close(); }
     if (t === 'help') { api('act', { act: { type: 'settings', pane: 'help' } }); return close(); }
   } catch (er) { toast(er.message); }
   if (t === 'shot') return CMDS.capture();
@@ -422,7 +454,7 @@ $('#cc').addEventListener('input', e => {
 // ---------------------------------------------------------------- main menu, power, calendar, dock menu
 function menu() {
   $('#menu').style.cssText = '';
-  $('#menu').innerHTML = `<button data-m="about">${ic('info')} About This Computer</button><button data-m="settings">${ic('gear')} Settings…</button><button data-m="store">${ic('apps')} App Store…</button><hr>
+  $('#menu').innerHTML = `<button data-m="about">${ic('info')} About This Computer</button><button data-m="settings">${ic('gear')} Settings…</button><button data-m="palette">${ic('apps')} Commands…</button><button data-m="store">${ic('apps')} App Store…</button><button data-m="tour">${ic('help')} Show Me Around</button><hr>
     <button data-m="sleep">${ic('sleep')} Sleep</button><button data-m="restart">${ic('restart')} Restart…</button><button data-m="shutdown">${ic('power')} Shut Down…</button><hr>
     <button data-m="lock">${ic('lock')} Lock Screen</button><button data-m="logout">${ic('logout')} Log Out…</button>`;
   open('menu');
@@ -436,6 +468,8 @@ $('#menu').addEventListener('click', e => {
   const m = e.target.closest('[data-m]')?.dataset.m; if (!m) return;
   if (m === 'about' || m === 'settings') { api('act', { act: { type: 'settings', pane: m === 'about' ? 'about' : '' } }); return close(); }
   if (m === 'store') { api('launch', { id: 'doodle-store.desktop' }).catch(er => toast(er.message)); return close(); }
+  if (m === 'tour') return CMDS.tour();
+  if (m === 'palette') return CMDS.palette();
   if (m === 'sleep' || m === 'lock') { close(); return api('power', { action: m }); }
   confirmPower(m);
 });
@@ -448,17 +482,26 @@ function confirmPower(a) {
   $('#dlg').onclick = e => { const x = e.target.closest('[data-x]')?.dataset.x; if (!x) return; close(); if (x === 'yes') api('power', { action: a }); };
 }
 let calMonth = new Date();
-function calendar() { calMonth = new Date(); open('cal'); drawCal(); }
+const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+let EVS = [];
+function calendar() { calMonth = new Date(); EVS = []; open('cal'); drawCal(); loadEvs(); }
+async function loadEvs() {
+  const y = calMonth.getFullYear(), m = calMonth.getMonth(), t = new Date();
+  const a = new Date(Math.min(new Date(y, m, -6), t)), b = new Date(Math.max(new Date(y, m + 1, 14), +t + 7 * 864e5));
+  EVS = (await api(`calendar?from=${iso(a)}&to=${iso(b)}`).catch(() => ({ events: [] }))).events; if (mode === 'cal') drawCal();
+}
 function drawCal() {
   const y = calMonth.getFullYear(), m = calMonth.getMonth(), first = new Date(y, m, 1), start = (first.getDay() + 6) % 7, today = new Date();
   const days = []; for (let i = -start; i < 42 - start; i++) days.push(new Date(y, m, 1 + i));
   $('#cal').innerHTML = `<div class="row"><b class="grow" style="font-family:var(--f-head);font-size:16px">${first.toLocaleDateString([], { month: 'long', year: 'numeric' })}</b>
     <button class="mini" data-c="-1" aria-label="Previous month">${ic('back')}</button><button class="mini" data-c="1" aria-label="Next month" style="transform:scaleX(-1)">${ic('back')}</button></div>
     <div class="g">${['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map(d => `<span class="d">${d}</span>`).join('')}
-    ${days.map(d => `<span class="${d.toDateString() === today.toDateString() ? 'today' : ''}${d.getMonth() !== m ? ' out' : ''}">${d.getDate()}</span>`).join('')}</div>
-    <p class="muted small" style="margin-top:10px">${today.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}</p>`;
+    ${days.map(d => `<span class="${d.toDateString() === today.toDateString() ? 'today' : ''}${d.getMonth() !== m ? ' out' : ''}${EVS.some(e => e.on <= iso(d) && e.off >= iso(d)) ? ' has' : ''}" data-d="${iso(d)}">${d.getDate()}</span>`).join('')}</div>
+    <div class="evs">${[0, 1].map(n => { const d = new Date(+today + n * 864e5), l = EVS.filter(e => e.on <= iso(d) && e.off >= iso(d)); return l.length || !n ? `<small class="muted">${n ? 'Tomorrow' : 'Today, ' + d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}</small>${l.map(e => `<div><i style="background:${esc(e.colour)}"></i><span class="grow">${esc(e.title)}</span><span class="muted">${esc(e.from || 'All day')}</span></div>`).join('') || '<div class="muted">Nothing planned</div>'}` : ''; }).join('')}</div>
+    <button class="btn" data-open style="width:100%;margin-top:10px">Open Calendar</button>`;
 }
-$('#cal').addEventListener('click', e => { const c = e.target.closest('[data-c]'); if (c) { calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + +c.dataset.c, 1); drawCal(); } });
+$('#cal').addEventListener('click', e => { const c = e.target.closest('[data-c]'); if (c) { calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + +c.dataset.c, 1); drawCal(); return loadEvs(); }
+  const d = e.target.closest('[data-d]')?.dataset.d; if (d || e.target.closest('[data-open]')) { close(); api('act', { act: { type: 'app', name: 'calendar', page: d || '' } }).catch(er => toast(er.message)); } });
 function dockMenu(arg) {
   const m = $('#dockmenu'), wins = arg.windows || [];
   m.innerHTML = wins.map(w => `<button data-w="${+w.id}">${ic('window')} ${esc(w.title || arg.name)}</button>`).join('') + (wins.length ? '<hr>' : '') +
@@ -485,12 +528,13 @@ function dockMenu(arg) {
 const CMDS = {
   spotlight: a => (mode === 'spot' && !a ? close() : spotlight(a)),
   launchpad: toggle('pad', launchpad), clipboard: toggle('clip', clipboard), 'control-center': toggle('cc', controlCenter),
-  menu: toggle('menu', menu), calendar: toggle('cal', calendar), 'dock-menu': dockMenu, power: confirmPower, permission, 'app-blocked': appBlocked, 'ai-permission': aiPermission, 'sdk-permission': sdkPermission, 'app-shortcut': appShortcut, close,
+  menu: toggle('menu', menu), calendar: toggle('cal', calendar), 'dock-menu': dockMenu, power: confirmPower, permission, 'app-blocked': appBlocked, 'ai-permission': aiPermission, 'app-permission': appPermission, 'app-permission-gone': askGone, 'sdk-permission': sdkPermission, 'app-shortcut': appShortcut, close,
 };
 CMDS.hide = close;
+CMDS['swipe-down'] = () => (mode ? close() : api('shell', { cmd: 'show-desktop' }));      // three fingers down: away with what's open, or with the windows
 onClose.spot = refuseAll;
 const tools = { open, close, toast, stream, CMDS, onClose, mode: () => mode, aiOn, status: () => ST, isDark, drawCC };
-installTools(tools); installTalk(tools);
+installTools(tools); installTalk(tools); installTour(tools); installExtras(tools);
 on('shell', d => CMDS[d.cmd] && CMDS[d.cmd](d.arg));
 window.addEventListener('message', e => {                // only from our own pages (the dev preview frames them)
   if (e.origin !== location.origin) return;

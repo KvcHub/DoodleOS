@@ -53,7 +53,7 @@ def _answer(win, key, name):
             "can_paste": win.get("app_id") not in TERMINALS, "language": store.get("writer")["language"]}
 
 def open_(b=None):
-    """Super + W."""
+    """Super + W. And Super + Shift + T: the same, for the translation window."""
     win = next((w for w in apps.windows() if w.get("activated") and not w.get("minimized") and not w.get("system")), None)
     if store.DEV and not win:
         win = {"id": 1, "app": "org.gnome.TextEditor.desktop", "app_id": "org.gnome.TextEditor", "title": "Letter"}
@@ -66,7 +66,7 @@ def open_(b=None):
         _front.update(id=win.get("id"), app=key, win=win, name=name)
         ok = (store.get("writer")["apps"].get(key) or {}).get("allow")
         arg = _answer(win, key, name) if ok else {"refused": True, "name": name, "app": key} if ok is False else {"ask": True, "name": name, "app": key}
-    store.broadcast({"type": "shell", "cmd": "writer", "arg": arg})
+    store.broadcast({"type": "shell", "cmd": "translate" if (b or {}).get("translate") else "writer", "arg": arg})
     return {"ok": True}
 
 def allow(b):

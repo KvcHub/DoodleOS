@@ -1,8 +1,10 @@
 /* Lock screen (gtklock, GTK 3). */
-window { background: radial-gradient(circle at 85% 10%, rgba(245,230,54,.30), transparent 55%), #1C1A0C; color: #F2F1E6; font-family: Inter, sans-serif; }
-#clock-label { font-family: Outfit, Inter, sans-serif; font-size: 84px; font-weight: 600; color: #F2F1E6; margin-bottom: 18px; }
-#input-label { color: #bdb79a; }
-#input-field { min-height: 40px; min-width: 260px; border-radius: 12px; border: 1px solid #37321a; background: #2d2914; color: #F2F1E6; padding: 0 14px; box-shadow: none; }
-#input-field:focus { border-color: #F5E636; }
+window { background: radial-gradient(circle at 85% 10%, rgba(245,230,54,.55), rgba(245,230,54,0) 34%), radial-gradient(circle at 5% 100%, rgba(255,248,168,.8), rgba(255,248,168,0) 30%), #F2F1E6; color: #403A1B; font-family: Inter, sans-serif; }
+#clock-label { font-family: Outfit, Inter, sans-serif; font-size: 92px; font-weight: 600; color: #403A1B; }
+#date-label { color: #6b6650; font-size: 17px; margin-bottom: 46px; }
+#input-label { color: #6b6650; }
+#input-field { min-height: 40px; min-width: 260px; border-radius: 12px; border: 1px solid rgba(64,58,27,.28); background: #ffffff; color: #403A1B; padding: 0 14px; box-shadow: none; }
+#input-field:focus { border-color: #403A1B; }
 #unlock-button { min-height: 40px; border-radius: 12px; background: #F5E636; color: #403A1B; border: none; font-weight: 600; padding: 0 18px; box-shadow: none; }
-#warning-label, #error-label { color: #ff8a80; }
+#warning-label, #error-label { color: #b3261e; }
+#doodle-hint { color: #403A1B; font-size: 14px; min-height: 22px; margin-top: 14px; }

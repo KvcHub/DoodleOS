@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Music</title>
+<link rel="stylesheet" href="../../ui/kit.css"><link rel="stylesheet" href="../../ui/app.css">
+<style>
+body{display:flex;flex-direction:column;height:100vh}header{display:flex;gap:8px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}
+main{flex:1;overflow:auto;padding:8px 16px}.f{font:700 20px var(--f-head);margin:20px 6px 8px;display:flex;align-items:center;gap:10px}.f::before{content:"";width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#FFF6B0,#F5E636)}.s{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;color:inherit;text-align:left;padding:9px 10px;border-radius:12px;cursor:pointer}
+.s:hover{background:var(--raise)}.s.on{background:var(--cream);color:#403A1B}.s .grow{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+footer{display:flex;align-items:center;gap:12px;padding:14px 18px;margin:0 12px 12px;border-radius:20px;background:var(--raise);border:1px solid var(--line);box-shadow:0 6px 20px rgba(64,58,27,.10)}#play{width:46px;height:46px;border-radius:50%;font-size:18px}.art{width:46px;height:46px;border-radius:12px;background:linear-gradient(135deg,#FFF6B0,#F5E636);display:grid;place-items:center;font-size:22px;color:#403A1B;flex:none;overflow:hidden}.art img{width:100%;height:100%;object-fit:cover}footer #now{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+input[type=range]{accent-color:var(--y)}#seek{flex:2}.rec{background:#E5484D;color:#fff;border-color:transparent}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#E5484D;margin-right:6px;animation:b 1s infinite}@keyframes b{50%{opacity:.2}}
+.ico{width:30px;height:30px;border-radius:8px;flex:none;display:grid;place-items:center;object-fit:cover;background:var(--chip)}.s .sub{display:block;font-size:12px;opacity:.65;overflow:hidden;text-overflow:ellipsis}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:12px 4px 8px}.chip{border:1px solid var(--line);background:var(--raise);color:inherit;border-radius:999px;padding:6px 13px;cursor:pointer;font:inherit}.chip[aria-pressed=true]{background:#F5E636;color:#403A1B;border-color:transparent;font-weight:600}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px;margin:0 4px}.card{display:flex;flex-direction:column;gap:4px;text-align:left;border:1px solid var(--line);background:var(--raise);color:inherit;border-radius:16px;padding:12px;cursor:pointer;font:inherit}.card:hover{box-shadow:0 6px 18px rgba(64,58,27,.12)}
+.cover{height:96px;border-radius:12px;background:linear-gradient(135deg,#FFF6B0,#F5E636);display:grid;place-items:center;font-size:40px;margin-bottom:6px}.credit{margin:22px 6px 8px}#seek:disabled{opacity:.35}
+@media (prefers-reduced-motion:reduce){.dot{animation:none}}
+</style></head><body><header><div class="seg" id="tabs" role="group" aria-label="Show"><button data-t="mine" aria-pressed="true">My music</button><button data-t="radio" aria-pressed="false">Radio</button><button data-t="disc" aria-pressed="false">Discover</button></div><input class="field" id="q" placeholder="Search your music" aria-label="Search" style="max-width:280px"><span class="grow" style="flex:1"></span><button class="btn" id="rec">● Record</button></header>
+<main id="list"></main>
+<footer><button class="btn icon" id="prev" aria-label="Previous">⏮</button><button class="btn primary icon" id="play" aria-label="Play">▶</button><button class="btn icon" id="next" aria-label="Next">⏭</button><span class="art" aria-hidden="true">♪</span><span id="now" class="muted">Nothing playing</span><input type="range" id="seek" min="0" max="1000" value="0" aria-label="Position"><span class="muted small" id="tm">0:00</span><input type="range" id="vol" min="0" max="100" value="80" aria-label="Volume" style="width:90px"></footer>
+<audio id="a" preload="none"></audio>
+<script type="module" src="music.js"></script></body></html>

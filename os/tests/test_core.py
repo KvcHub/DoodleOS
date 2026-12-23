@@ -8,6 +8,8 @@ from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+# The SDK library from this folder, not one an older DoodleOS installed in /usr/lib/doodle/sdk (doodled prefers that one)
+os.environ.setdefault("DOODLE_SDK_LIB", str(ROOT / "sdk" / "lib"))
 sys.path.insert(0, str(ROOT / "services" / "doodled"))
 from router import route, safe_math  # noqa: E402
 
@@ -235,7 +237,7 @@ class ModelDownloadTests(unittest.TestCase):
         store.DEV = False
         self.chosen = []
         models.choose = self.chosen.append
-        self.entry = models.CATALOG[0]
+        self.entry = next(m for m in models.CATALOG if "vision" in m)
 
     def tearDown(self):
         self.m.DIR, self.m._fetch, self.m._RETRY_WAITS, self.m.choose, self.store.DEV = self.saved
@@ -319,6 +321,25 @@ class InstallerPlanTests(unittest.TestCase):
                     self.plan(layout="us;x"), self.plan(encrypt=True, passphrase="short"), self.plan(full="A:B")):
             with self.assertRaises(self.m.Fail):
                 self.m.validate(bad)
+
+    def test_installer_app_hidden_and_unpinned_when_not_live(self):
+        import apps, store
+        with tempfile.TemporaryDirectory() as td:
+            desk = Path(td) / "doodle-installer.desktop"
+            desk.write_text("[Desktop Entry]\nType=Application\nName=Install DoodleOS\nExec=doodle-app installer\nIcon=doodle-installer\n")
+            with mock.patch.object(store, "is_live", return_value=False):
+                self.assertIsNone(apps._parse(desk))
+            with mock.patch.object(store, "is_live", return_value=True):
+                parsed = apps._parse(desk)
+                self.assertIsNotNone(parsed)
+                self.assertEqual(parsed["name"], "Install DoodleOS")
+            conf = Path(td) / "conf"
+            conf.mkdir()
+            (conf / "settings.json").write_text('{"dock": {"pinned": ["doodle-installer.desktop", "foot.desktop"]}}')
+            with mock.patch.object(store, "CONF", conf), mock.patch.object(store, "DEV", False), mock.patch.object(store, "is_live", return_value=False):
+                store.reload()
+                self.assertEqual(store.get("dock")["pinned"], ["foot.desktop"])
+            store.reload()
 
 class NetworkTest(unittest.TestCase):
     def test_share_address(self):

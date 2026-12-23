@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Notes</title>
+<link rel="stylesheet" href="../../ui/kit.css"><link rel="stylesheet" href="../../ui/app.css">
+<style>
+body{display:flex;flex-direction:column;height:100vh}.wrap{flex:1;display:flex;min-height:0}
+aside{width:260px;border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}aside .top{padding:12px;display:flex;gap:8px}
+#list{flex:1;overflow:auto;padding:0 8px 12px}.n{display:block;width:100%;text-align:left;padding:12px 14px;margin-bottom:6px;border-radius:14px;border:1px solid var(--line);background:var(--raise);color:inherit;cursor:pointer;transition:transform .12s}.n:hover{transform:translateX(2px)}
+.n b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.n small{color:var(--soft)}.n.on{background:linear-gradient(135deg,#FFF6B0,#F5E636);border-color:transparent;color:#403A1B}.n.on small{color:#6b6440}
+main{flex:1;display:flex;flex-direction:column;min-width:0}main .bar{display:flex;gap:8px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line)}
+textarea{flex:1;border:0;outline:0;resize:none;padding:26px 34px;font:17px/1.7 var(--f-body,inherit);background:transparent;color:inherit}
+.empty{flex:1;display:grid;place-items:center;color:var(--soft)}
+</style></head><body><div class="wrap"><aside><div class="top"><input class="field" id="q" placeholder="Search notes" aria-label="Search notes"><button class="btn primary" id="new" aria-label="New note" title="New note (Ctrl+N)">New</button></div><div id="list" role="list"></div></aside>
+<main id="main"><div class="empty">No note open. Press <b>&nbsp;New&nbsp;</b> to write one.</div></main></div>
+<script type="module" src="notes.js"></script></body></html>

@@ -15,8 +15,14 @@ if live:
     # Started from the USB stick: nobody chose a password here, and an install can run for a long time while
     # people step away. So no lock and no sleep; the screen still turns off and comes back on a key press.
     p.update(lock_after_min=0, sleep_after_min=0, lock_on_sleep=False)
-lock = "gtklock -d -s /usr/share/doodle/gtklock.css"
+# the module shows one line of text under the password ("Touch the fingerprint sensor"). Without it, the screen still locks.
+extra = "/usr/lib/doodle/lock-hint.so"
+plain = "gtklock -d -s /usr/share/doodle/gtklock.css"
+nice = plain + " -x /usr/share/doodle/gtklock.ui"
+lock = f"({nice} -m {extra}; pidof gtklock || {plain})" if os.path.exists(extra) else plain
 args = ["swayidle", "-w"]
+if not live:
+    args += ["timeout", "4", "true", "resume", "pidof gtklock && doodlectl bio wake"]      # the camera looks when somebody comes back, not while they leave
 if p["lock_after_min"]:
     args += ["timeout", str(int(p["lock_after_min"]) * 60), "loginctl lock-session"]
 if p["screen_off_min"]:
@@ -25,5 +31,5 @@ if p["sleep_after_min"]:
     args += ["timeout", str(int(p["sleep_after_min"]) * 60), "systemctl suspend"]
 if p["lock_on_sleep"]:
     args += ["before-sleep", "loginctl lock-session"]
-args += ["lock", f"pidof gtklock || {lock}", "after-resume", "wlopm --on '*'"]
+args += ["lock", f"pidof gtklock || {lock}; doodlectl bio lock", "after-resume", "wlopm --on '*'"]
 os.execvp(shutil.which("swayidle") or "swayidle", args)

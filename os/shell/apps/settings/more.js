@@ -114,13 +114,14 @@ export const powerTop = (d, { row, sw, sel, group }) => {
   const left = b?.minutes ? (b.status === 'Charging' ? ` · full in ${mins(b.minutes)}` : ` · about ${mins(b.minutes)} left`) : '';
   return (b ? group('', row(`${ic(b.status === 'Charging' ? 'plug' : 'battery')} ${b.pct}%`, `${esc(b.status === 'Discharging' ? 'On battery' : b.status)}${left}${b.watts ? ` · ${b.watts} W` : ''}`) + `<div class="item col">${chart(d.history)}</div>`) : '') +
     group('', row(`${ic('leaf')} Low-power mode`, 'Slower processor, dimmer screen, calm animations; big jobs wait', sw('lp_on', lp.on)) +
-      (b ? row('Turn it on by itself', 'It goes off again when you plug in', sel('lp_at', [[0, 'Never'], [10, 'At 10%'], [20, 'At 20%'], [30, 'At 30%'], [40, 'At 40%']], lp.auto ? lp.at : 0)) : '')) +
+      (b ? row('Turn it on by itself', 'It goes off again when you plug in', sel('lp_at', [[0, 'Never'], [10, 'At 10%'], [20, 'At 20%'], [30, 'At 30%'], [40, 'At 40%']], lp.auto ? lp.at : 0)) : '') +
+      (b && d.tune ? row('Tune for the battery by itself', d.tune === 'off' ? 'Off: full speed, also on battery' : `Parts you aren’t using sleep while it runs on battery. ${d.tune === 'battery' ? 'Saving now' : 'Full speed now: it’s plugged in'}`, sw('lp_tune', d.tune !== 'off')) : '')) +
     (d.usage?.length ? group('What used the battery, last 24 hours', d.usage.map(u => `<div class="item use"><span class="lbl">${esc(u.name)}</span><span class="meter"><i style="width:${u.pct}%"></i></span><b>${u.pct}%</b></div>`).join('')) : '') +
     (b ? group('Battery health', row('Holds', b.health == null ? '' : b.health >= 80 ? 'Healthy' : b.health >= 60 ? 'Worn: it empties faster than when it was new' : 'Very worn: think about a new battery', b.health == null ? 'This battery doesn’t say' : `${b.health}% of what it held when new`) +
       (b.cycles ? row('Full charges so far', '', String(b.cycles)) : '') +
       (b.limit != null ? row('Stop charging at 80%', 'Best if it’s plugged in most of the time: the battery lives longer', sw('lp_limit', b.limit <= 80)) : '')) : '');
 };
-export const powerAct = ({ sys }) => ({ lp_on: v => sys('power', 'low_power', { on: v }), lp_at: v => sys('power', 'low_power_auto', +v ? { auto: true, at: +v } : { auto: false }), lp_limit: v => sys('power', 'charge_limit', { value: v ? 80 : 100 }) });
+export const powerAct = ({ sys }) => ({ lp_on: v => sys('power', 'low_power', { on: v }), lp_at: v => sys('power', 'low_power_auto', +v ? { auto: true, at: +v } : { auto: false }), lp_limit: v => sys('power', 'charge_limit', { value: v ? 80 : 100 }), lp_tune: v => sys('power', 'power_tune', { on: v }) });
 
 // ---------------------------------------------------------------- File Search
 const pct = j => j && j.total ? Math.round(100 * j.done / j.total) : 0;
@@ -168,18 +169,22 @@ define('hardware', {
   draw: (d, { row, group }) => {
     const bad = d.checks.filter(c => c.state === 'bad' || c.state === 'warn').length;
     return `<div class="group hero"><span class="lbl"><h2>${esc(d.model)}</h2><small class="muted">${esc(d.cpu)}</small></span><span class="badge ${bad ? '' : 'y'}">${bad ? `${bad} to look at` : 'Everything works'}</span></div>` +
+      (bad ? `<div class="group"><div class="item"><span class="lbl">Something here doesn’t work?<small>Tell us, and we’ll try to make it work in an update. Your browser opens with the report filled in; nothing is sent until you press Submit there.</small></span><button class="btn primary" data-k="hw_problem">Report it…</button></div></div>` : '') +
       group('', d.checks.map(c => `<div class="item"><span class="st ${c.state}" title="${MARK[c.state][1]}">${ic(MARK[c.state][0])}</span><span class="lbl">${esc(c.name)}<small>${esc(c.text)}</small></span>${c.id === 'sound' && c.state !== 'none' ? '<button class="btn small" data-k="hw_sound">Play a sound</button>' : ''}${c.id === 'printer' ? '<button class="btn small" data-k="hw_print">Printers</button>' : ''}</div>`).join('')) +
       group('Help other people', `<div class="item col"><p>Send this list to the compatibility page, so people with the same computer know what works. It has no names, serial numbers or addresses in it. You see it before it’s sent.</p>
         <textarea class="field" id="hw-notes" rows="2" placeholder="Anything to add? (optional)"></textarea><details><summary>What it says</summary><pre>${esc(d.report)}</pre></details>
         <div class="row" style="margin-top:10px"><button class="btn primary" data-k="hw_send">Open the report…</button><button class="btn" data-k="hw_copy">Copy</button></div></div>`);
   },
-  act: ({ data, err }) => ({ hw_sound: () => api('hardware/sound', {}), hw_print: () => { location.hash = '#printers'; }, hw_send: () => api('hardware/submit', { notes: $('#hw-notes').value }).catch(err),
+  act: ({ data, err }) => ({ hw_sound: () => api('hardware/sound', {}), hw_print: () => { location.hash = '#printers'; }, hw_send: () => api('hardware/submit', { notes: $('#hw-notes').value }).catch(err), hw_problem: () => api('hardware/submit', { notes: $('#hw-notes').value, problem: true }).catch(err),
     hw_copy: (v, el) => navigator.clipboard.writeText(data().report).then(() => { el.textContent = 'Copied'; }).catch(err) }),
 });
 
 // ---------------------------------------------------------------- joining the app
 export function install({ NAV, KEYWORDS, TITLES, P, HANDLERS, ui, ctx, pane, show }) {
-  for (const [id, p] of Object.entries(PANES)) {
+  const todo = Object.entries(PANES);
+  for (let n = 0; todo.length; n++) {
+    const [id, p] = todo.shift();
+    if (PANES[p.after] && todo.some(([x]) => x === p.after) && n < 500) { todo.push([id, p]); continue; }    // its neighbour isn't placed yet
     const sec = NAV.find(([, l]) => l.some(([x]) => x === p.after)) || NAV.at(-1);
     sec[1].splice(sec[1].findIndex(([x]) => x === p.after) + 1, 0, [id, p.title, p.icon]);
     KEYWORDS[id] = p.keys; TITLES[id] = p.title;

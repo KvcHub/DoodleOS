@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DoodleOS captions</title>
+<link rel="stylesheet" href="../ui/kit.css">
+<style>
+html,body{background:transparent;overflow:hidden}
+body{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding:0 16px 8px}
+#cap{display:none;position:relative;max-width:min(980px,94vw);padding:12px 46px 12px 22px;border-radius:18px;background:rgba(28,26,12,.88);color:#FBFAF4;font-weight:500;line-height:1.4;text-align:center;font-size:26px}
+#cap.on{display:block}#cap.small{font-size:19px}#cap.large{font-size:36px}#cap .now{color:#FFF8A8}#cap .old{opacity:.72}#cap .wait{opacity:.7;font-size:.72em}
+#x{position:absolute;right:10px;top:10px;width:28px;height:28px;border-radius:9px;display:grid;place-items:center;color:#FBFAF4}#x:hover{background:rgba(255,255,255,.18)}#x .ic{width:16px;height:16px}
+</style></head><body>
+<div id="cap" role="log" aria-live="off"><div id="txt"></div><button id="x" aria-label="Stop captions" title="Stop captions"></button></div>
+<script type="module" src="captions.js"></script>
+</body></html>

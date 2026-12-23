@@ -222,7 +222,8 @@ def watcher():
 
 def extra():
     """What Settings › Battery & Power shows on top of system.power_get()."""
-    return {"low_power": store.get("low_power"), "usage": usage(), "history": history()}
+    tune = "battery" if store.DEV else _rd("/run/doodleos/power-tune")
+    return {"low_power": store.get("low_power"), "usage": usage(), "history": history(), "tune": tune}
 
 def act(a, x):
     import system
@@ -235,6 +236,9 @@ def act(a, x):
         if x.get("at") in (10, 20, 30, 40):
             v["at"] = x["at"]
         store.update("low_power", v)
+    elif a == "power_tune":
+        if not store.DEV:
+            system.admin("power-tune", "on" if x.get("on") else "off")
     elif a == "charge_limit":
         v = int(x.get("value", 100))
         if v not in (80, 100):

@@ -2,7 +2,9 @@
 """Install the running live system onto a disk.  Runs as root (the live session calls it through sudo).
 
   doodle-install disks            JSON: disks you could install to
-  doodle-install info             JSON: firmware, architecture, memory, live medium
+  doodle-install info             JSON: firmware, architecture, memory, live medium, locked_live_disk
+  doodle-install reboot-toram     restart into memory mode, so the internal disk it started from can be installed onto
+  doodle-install boot-once        (at start-up) the "DoodleOS installer" start-up entry starts the installer only once
   doodle-install run < plan.json  installs; prints one JSON progress object per line
 
 plan = {"disk": "/dev/nvme0n1", "mode": "erase" | "free", "encrypt": bool, "passphrase": str,
@@ -150,6 +152,105 @@ def disks():
                     "free": regions[0][2] if regions else 0, "busy": any(p["mounted"] for p in parts)})
     return out
 
+def live_partition():
+    """The partition the live system was started from, when it's still in use (not copied into memory)."""
+    for dev, mnt, _fs in _mounts():
+        if mnt in LIVE_MNTS and dev.startswith("/dev/") and not dev.startswith("/dev/loop"):
+            return dev, mnt
+    return None, None
+
+def locked_live_disk():
+    """An internal disk that could be installed onto, but isn't offered only because the live system runs from a
+    partition on it (started without toram: a copy left by the install-from-Windows helper, or one found before
+    the USB stick). Restarting into memory mode (reboot-toram) frees it. None when there's no such disk."""
+    if medium_in_ram():
+        return None
+    part, _mnt = live_partition()
+    if not part:
+        return None
+    disk = disk_of(part)
+    try:
+        j = json.loads(subprocess.run(["lsblk", "-J", "-b", "-d", "-o", "NAME,PATH,SIZE,TYPE,MODEL,TRAN,RM,RO", disk],
+                                      capture_output=True, text=True).stdout)
+        d = j["blockdevices"][0]
+    except (ValueError, KeyError, IndexError):
+        return None
+    if d.get("type") != "disk" or d.get("ro") or d.get("rm") or d.get("tran") in ("usb", "mmc") or int(d["size"]) < MIN_BYTES:
+        return None
+    n = re.search(r"(\d+)$", part)
+    return {"path": d["path"], "name": (d.get("model") or "").strip() or d["name"], "size": int(d["size"]),
+            "kind": {"nvme": "NVMe SSD", "sata": "SATA drive"}.get(d.get("tran") or "", "Disk"),
+            "partition": part, "partn": int(n.group(1)) if n else None}
+
+EFI_NAME = {"x86_64": "bootx64.efi", "aarch64": "bootaa64.efi"}.get(ARCH, "bootx64.efi")
+INSTALLER_LABEL = "DoodleOS installer"
+
+def efi_entries():
+    """{number: label} of the firmware's start-up entries, and the start-up order."""
+    out = run("efibootmgr", check=False)
+    entries = {m.group(1): m.group(2).strip() for m in re.finditer(r"^Boot([0-9A-F]{4})\*?\s+(.+?)(?:\t|\s{2,}|$)", out, re.M)}
+    order = re.search(r"^BootOrder:\s*([0-9A-F,]*)", out, re.M)
+    current = re.search(r"^BootCurrent:\s*([0-9A-F]{4})", out, re.M)
+    return entries, (order.group(1).split(",") if order and order.group(1) else []), (current.group(1) if current else None)
+
+def put_first(num):
+    _e, order, _c = efi_entries()
+    run("efibootmgr", "-q", "-o", ",".join([num] + [o for o in order if o and o != num]), check=False)
+
+def add_entry(disk, partn, label, loader):
+    """Make a firmware start-up entry and return its number, or None when the firmware didn't keep it."""
+    before = set(efi_entries()[0])
+    run("efibootmgr", "-q", "-c", "-d", disk, "-p", str(partn), "-L", label, "-l", loader, check=False)
+    entries = efi_entries()[0]
+    new = [n for n in entries if n not in before and entries[n] == label]
+    return new[0] if new else None
+
+def reboot_toram():
+    """Restart into memory mode: the start-up menu on the live partition gets toram, the firmware starts that
+    partition next (and first), and the computer restarts. Then the internal disk is free to install onto."""
+    if DRY:
+        say(dry="add toram to the live partition's start-up menu, start it next, restart")
+        return
+    locked = locked_live_disk()
+    if not locked or not locked["partn"]:
+        raise Fail("The installer isn't running from a partition on an internal disk.")
+    _part, mnt = live_partition()
+    if subprocess.run(["mount", "-o", "remount,rw", mnt], capture_output=True).returncode == 0:
+        try:
+            for name in ("grub.cfg", "loopback.cfg"):
+                f = Path(mnt) / "boot/grub" / name
+                if f.exists():
+                    txt = f.read_text()
+                    new = re.sub(r"(?m)^(\s*linux\s.*\bboot=live\b)(?!.*\btoram\b)(.*)$", r"\1 toram\2", txt)
+                    if new != txt:
+                        f.write_text(new)
+        finally:
+            run("sync", check=False)
+            run("mount", "-o", "remount,ro", mnt, check=False)
+    # Without it, memory mode starts anyway on a computer with enough memory (live-boot's 9995-doodleos-medium).
+    if UEFI:
+        entries, _o, _c = efi_entries()
+        for num, label in entries.items():
+            if label == INSTALLER_LABEL:
+                run("efibootmgr", "-q", "-b", num, "-B", check=False)
+        num = add_entry(locked["path"], locked["partn"], INSTALLER_LABEL, f"\\EFI\\boot\\{EFI_NAME}")
+        if num:
+            run("efibootmgr", "-q", "-n", num, check=False)
+            put_first(num)
+    say(ok=True)
+    run("systemctl", "reboot", check=False)
+
+def boot_once():
+    """The install-from-Windows helper and reboot-toram put "DoodleOS installer" first in the start-up order,
+    because some firmware ignores a start-up-once request (BootNext). Once it has started, move it to the end:
+    if nothing gets installed, the computer starts as before next time (the installer removes the entry)."""
+    if not UEFI or DRY:
+        return
+    entries, order, current = efi_entries()
+    mine = [n for n, label in entries.items() if label == INSTALLER_LABEL]
+    if current in mine and order and order[0] == current:
+        run("efibootmgr", "-q", "-o", ",".join([o for o in order if o != current] + [current]), check=False)
+
 def info():
     sb = False
     for f in Path("/sys/firmware/efi/efivars").glob("SecureBoot-*") if UEFI else []:
@@ -159,7 +260,7 @@ def info():
             pass
     mem = int(re.search(r"MemTotal:\s+(\d+)", Path("/proc/meminfo").read_text()).group(1)) * 1024
     return {"uefi": UEFI, "secure_boot": sb, "arch": ARCH, "memory": mem, "squashfs": SQUASH, "live": bool(SQUASH),
-            "min_bytes": MIN_BYTES}
+            "min_bytes": MIN_BYTES, "locked_live_disk": locked_live_disk()}
 
 # ---------------------------------------------------------------- install
 def part_path(disk, n):
@@ -340,8 +441,23 @@ def copy_system():
 
 def configure(plan, esp, boot, root):
     u, host = plan["user"], plan["hostname"]
-    # live-only bits come out; the installed system logs in through the greeter
-    chroot("apt-get", "purge", "-y", "-q", "live-boot", "live-boot-initramfs-tools", "live-config", "live-config-systemd", "live-tools", "doodleos-live", check=False)
+    # live-only bits come out; the installed system logs in through the greeter and never shows Install DoodleOS
+    chroot("dpkg", "--purge", "--force-depends", "doodleos-live", check=False)
+    chroot("apt-get", "purge", "-y", "-q", "doodleos-live", check=False)
+    for pkg in ("live-boot", "live-boot-initramfs-tools", "live-config", "live-config-systemd", "live-tools"):
+        chroot("dpkg", "--purge", "--force-depends", pkg, check=False)
+    chroot("apt-get", "purge", "-y", "-q", "live-boot", "live-config", "live-config-systemd", "live-tools", check=False)
+    for rel in (
+        "usr/share/applications/doodle-installer.desktop",
+        "usr/share/doodle/shell/apps/installer",
+        "usr/lib/doodle/doodle-install",
+        "usr/lib/live/config/1200-doodleos",
+        "usr/lib/live/boot/9995-doodleos-medium",
+        "usr/lib/systemd/system/doodle-boot-once.service",
+        "usr/lib/systemd/system/multi-user.target.wants/doodle-boot-once.service",
+        "etc/sudoers.d/doodle-live",
+    ):
+        run("rm", "-rf", T / rel, check=False)
     # What came in only for the installer must stay: a later "remove unused parts" (autoremove) would otherwise
     # take sudo, and on encrypted disks the part that asks for the password at start-up.
     chroot("apt-mark", "manual", "sudo", "cryptsetup", "cryptsetup-initramfs", "btrfs-progs", "dosfstools", "efibootmgr",
@@ -352,7 +468,7 @@ def configure(plan, esp, boot, root):
     dev_uuid = uuid("/dev/mapper/doodle-root" if plan.get("encrypt") else root)
     fstab = [f"UUID={dev_uuid}\t/\tbtrfs\tsubvol=@,{BTRFS_OPTS}\t0 0",
              f"UUID={dev_uuid}\t/home\tbtrfs\tsubvol=@home,{BTRFS_OPTS}\t0 0",
-             f"UUID={dev_uuid}\t/.snapshots\tbtrfs\tsubvol=@snapshots,{BTRFS_OPTS}\t0 0"]
+             f"UUID={dev_uuid}\t/.snapshots\tbtrfs\tsubvol=@snapshots,nosuid,nodev,{BTRFS_OPTS}\t0 0"]
     if boot:
         fstab.append(f"UUID={uuid(boot)}\t/boot\text4\tdefaults\t0 2")
     if esp:
@@ -377,13 +493,17 @@ def configure(plan, esp, boot, root):
     write(T / "etc/default/locale", f"LANG={loc}\n")
     write(T / "etc/default/keyboard", f'XKBMODEL="pc105"\nXKBLAYOUT="{plan["layout"]}"\nXKBVARIANT="{plan.get("variant", "")}"\nXKBOPTIONS=""\nBACKSPACE="guess"\n')
     # the person
-    groups = [g for g in ("sudo", "netdev", "plugdev", "video", "audio", "render", "input", "bluetooth", "lpadmin", "scanner")
+    groups = [g for g in ("sudo", "netdev", "plugdev", "video", "audio", "render", "bluetooth", "lpadmin", "scanner")
               if DRY or re.search(rf"^{g}:", (T / "etc/group").read_text(), re.M)]
-    chroot("useradd", "-m", "-s", "/bin/bash", "-c", u["full"], "-G", ",".join(groups), u["name"])
+    chroot("useradd", "-m", "-K", "HOME_MODE=0700", "-s", "/bin/bash", "-c", u["full"], "-G", ",".join(groups), u["name"])
+    chroot("chmod", "0700", f"/home/{u['name']}", check=False)
     chroot("chpasswd", inp=f"{u['name']}:{u['password']}\n")
     chroot("passwd", "-l", "root", check=False)
+    cfg = T / "etc/greetd/config.toml"
+    if not DRY and cfg.exists():
+        cleaned = re.sub(r"\n?\[initial_session\]\ncommand\s*=\s*\"doodle-session\"\nuser\s*=\s*\"[^\"]*\"\n?", "\n", cfg.read_text())
+        cfg.write_text(cleaned.rstrip() + "\n")
     if u.get("autologin"):
-        cfg = T / "etc/greetd/config.toml"
         txt = "" if DRY or not cfg.exists() else cfg.read_text()
         if not re.search(r"^\[initial_session\]", txt, re.M):     # the file's own comment mentions it too
             write(cfg, txt + f'\n[initial_session]\ncommand = "doodle-session"\nuser = "{u["name"]}"\n')
@@ -406,7 +526,7 @@ def bootloader(plan, esp):
         # vt.global_cursor_default=0: no blinking text cursor before the start-up animation appears.
         sets = {"GRUB_DISTRIBUTOR": '"DoodleOS"', "GRUB_TIMEOUT": "5" if dual else "1", "GRUB_TIMEOUT_STYLE": "menu" if dual else "hidden",
                 "GRUB_CMDLINE_LINUX_DEFAULT": '"quiet splash loglevel=3 vt.global_cursor_default=0"', "GRUB_CMDLINE_LINUX": '"console=tty0 plymouth.ignore-serial-consoles"', "GRUB_DISABLE_OS_PROBER": "false" if dual else "true",
-                "GRUB_GFXMODE": "auto"}
+                "GRUB_GFXMODE": "auto", "GRUB_GFXPAYLOAD_LINUX": "keep"}
         for k, v in sets.items():
             txt = re.sub(rf"^#?\s*{k}=.*$", f"{k}={v}", txt, flags=re.M) if re.search(rf"^#?\s*{k}=", txt, re.M) else txt + f"{k}={v}\n"
         grub.write_text(txt)
@@ -431,14 +551,36 @@ def bootloader(plan, esp):
     chroot("update-grub")
 
 def relabel_boot_entry(disk, esp):
-    """grub-install names the firmware entry 'debian'; people should see DoodleOS in their boot menu."""
-    out = run("efibootmgr", check=False)
-    for m in re.finditer(r"^Boot([0-9A-F]{4})\*?\s+debian\b", out, re.M):
-        run("efibootmgr", "-q", "-b", m.group(1), "-B", check=False)
+    """grub-install names the firmware entry 'debian'; people should see DoodleOS in their boot menu. The new entry
+    is made and checked first: 'debian' is removed only once the firmware has kept "DoodleOS", and whichever one
+    stays goes first in the start-up order (some firmware puts a new entry last, or keeps Windows first)."""
+    entries, _order, _c = efi_entries()
+    debian = [n for n, label in entries.items() if label == "debian"]
     n = re.search(r"(\d+)$", esp or "")
-    shim = {"x86_64": "shimx64.efi", "aarch64": "shimaa64.efi"}.get(ARCH, "shimx64.efi")
+    esp_dir = T / "boot/efi/EFI/debian"
+    loaders = [{"x86_64": "shimx64.efi", "aarch64": "shimaa64.efi"}.get(ARCH, "shimx64.efi"),
+               {"x86_64": "grubx64.efi", "aarch64": "grubaa64.efi"}.get(ARCH, "grubx64.efi")]
+    new = None
     if n:
-        run("efibootmgr", "-q", "-c", "-d", disk, "-p", n.group(1), "-L", "DoodleOS", "-l", f"\\EFI\\debian\\{shim}", check=False)
+        # "DoodleOS" entries from an earlier install onto this same start-up partition (not ones on other disks)
+        puuid = subprocess.run(["blkid", "-s", "PARTUUID", "-o", "value", esp], capture_output=True, text=True).stdout.strip().lower()
+        listing = run("efibootmgr", "-v", check=False).lower()
+        old = [num for num, label in entries.items() if label == "DoodleOS" and puuid
+               and re.search(rf"^boot{num.lower()}\*?\s+doodleos\b.*{re.escape(puuid)}", listing, re.M)]
+        for loader in loaders:
+            if not (esp_dir / loader).exists():
+                continue
+            new = add_entry(disk, n.group(1), "DoodleOS", f"\\EFI\\debian\\{loader}")
+            if new:
+                break
+        if new:
+            for num in debian + old:
+                if num != new:
+                    run("efibootmgr", "-q", "-b", num, "-B", check=False)
+            put_first(new)
+            return
+    if debian:                                   # keep grub-install's own entry, and start it first
+        put_first(debian[0])
 
 def remove_installer_leftovers(plan):
     """The install from Windows (from-windows.ps1) adds a start-up entry, "DoodleOS installer", and a 4.5 GB FAT32
@@ -474,16 +616,30 @@ def write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
 
+RESERVED_USERS = {
+    "root", "daemon", "bin", "sys", "sync", "games", "man", "lp", "mail", "news", "uucp", "proxy",
+    "www-data", "backup", "list", "irc", "nobody", "user", "guest", "kiosk", "doodle", "_apt",
+    "_greetd", "_doodle-face", "messagebus", "sshd", "avahi", "saned", "colord", "polkitd",
+    "flatpak", "clamav", "tss", "systemd-network", "systemd-resolve", "systemd-timesync",
+}
+
 def validate(p):
     if p.get("mode") not in ("erase", "free"):
-        raise Fail("unknown install mode")
+        raise Fail("Choose whether to erase the disk or use free space.")
     if not DRY and p["disk"] not in [d["path"] for d in disks()]:
         raise Fail("That disk can't be used.")
     u = p["user"]
-    if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", u["name"]) or u["name"] in ("root", "daemon", "bin", "sys", "nobody", "user"):
+    if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", u["name"]):
         raise Fail("Usernames use lowercase letters and numbers, and start with a letter.")
+    taken = set(RESERVED_USERS)
+    if not DRY and Path("/etc/passwd").exists():
+        taken |= {l.split(":", 1)[0] for l in Path("/etc/passwd").read_text().splitlines() if ":" in l}
+    if u["name"] in taken:
+        raise Fail("That username is reserved by the system. Pick another.")
     if len(u["password"]) < 4:
         raise Fail("Choose a password with at least 4 characters.")
+    if any(ord(c) < 32 for c in u["password"]):
+        raise Fail("Passwords can't contain control characters or line breaks.")
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,62}", p["hostname"]):
         raise Fail("Computer names use letters, numbers and dashes.")
     if not re.fullmatch(r"[A-Za-z_]+(/[A-Za-z0-9_+-]+){0,2}", p["timezone"]) or ".." in p["timezone"]:
@@ -492,9 +648,13 @@ def validate(p):
         raise Fail("Unknown language.")
     if not re.fullmatch(r"[a-z]{2,3}", p["layout"]) or not re.fullmatch(r"[\w-]*", p.get("variant", "")):
         raise Fail("Unknown keyboard layout.")
-    if p.get("encrypt") and len(p.get("passphrase", "")) < 8:
-        raise Fail("Encryption needs a password with at least 8 characters.")
-    if any(c in u["full"] for c in ":,\n"):
+    if p.get("encrypt"):
+        pp = p.get("passphrase", "")
+        if len(pp) < 8:
+            raise Fail("Encryption needs a password with at least 8 characters.")
+        if any(ord(c) < 32 for c in pp):
+            raise Fail("That encryption password has a character that can't be typed at start-up.")
+    if any(c in u["full"] for c in ":,\n\r\0"):
         raise Fail("Names can't contain : or ,")
 
 def main():
@@ -505,11 +665,25 @@ def main():
         print(json.dumps(disks()))
     elif cmd == "info":
         print(json.dumps(info()))
+    elif cmd == "reboot-toram":
+        try:
+            reboot_toram()
+        except Fail as e:
+            say(error=str(e))
+            sys.exit(1)
+    elif cmd == "boot-once":
+        boot_once()
+    elif cmd == "timezone":                     # the live system's clock, from where it is (install.located)
+        z = sys.argv[2] if len(sys.argv) > 2 else ""
+        if not re.fullmatch(r"[A-Za-z]+(/[A-Za-z0-9_+-]+){1,2}", z) or not os.path.isfile(f"/usr/share/zoneinfo/{z}"):
+            sys.exit("unknown time zone")
+        run("timedatectl", "set-timezone", z)
+        print(json.dumps({"ok": True}))
     elif cmd == "run":
         try:
             install(json.load(sys.stdin))
         except (Fail, KeyError, ValueError) as e:
-            say(error=str(e) if not isinstance(e, KeyError) else f"missing {e}")
+            say(error=str(e) if not isinstance(e, KeyError) else "Some install details were missing. Go back and check each step.")
             sys.exit(1)
         except Exception as e:                  # a bug, not a disk problem: say what, briefly
             say(error=f"The installer hit a problem it didn't expect ({type(e).__name__}{': ' + str(e)[:200] if str(e) else ''}).")

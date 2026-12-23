@@ -20,43 +20,90 @@
 <link rel="stylesheet" href="motion.css">
 <link rel="stylesheet" href="spotlight.css">
 <link rel="stylesheet" href="louvre.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "DoodleOS",
+  "applicationCategory": "OperatingSystem",
+  "operatingSystem": "Linux (Debian 13), x86_64, ARM64",
+  "softwareVersion": "%%VERSION%%",
+  "url": "%%SITE%%/",
+  "downloadUrl": "%%SITE%%/#download",
+  "description": "Free, friendly desktop operating system built on Debian 13 with Spotlight search, App Store (Flathub), Doodle Antivirus, App Check sandbox, undoable updates, no-USB Windows dual-boot, and optional offline AI (LFM2 1.2B for 4 GB Chromebooks and Gemma 4 E2B–31B).",
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "KvcHub",
+    "url": "https://github.com/KvcHub/DoodleOS"
+  },
+  "sameAs": [
+    "https://github.com/KvcHub/DoodleOS",
+    "https://doodleos-dev.kvchub.com/",
+    "https://doodleos-switch.kvchub.com/"
+  ]
+}
+</script>
 <script>document.documentElement.classList.remove('no-js')</script>
+<script src="js/intro.js"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <div class="sp" aria-hidden="true"></div>
+<div class="festive-bar" role="region" aria-label="Holiday greeting">
+  <span class="festive-bar-in"><span class="festive-pill"><svg class="hd xmas" viewBox="0 0 24 24" aria-hidden="true"><path class="hf" transform="translate(2.6 1.7)" d="M12.1 2.7q2.42 3.65 4.7 5.8-1.13 .25-2.4 .4 2.36 2.15 4.3 4.5-1.18 .74-2.7 .5 1.39 2.24 4.3 3.9-8.18 .43-16.5 .1 2.88-2.04 4.4-4.1-1.37 .03-2.7-.4 2.7-1.6 4.3-4.6-1.41 .08-2.4-.4 3.16-2.12 4.7-5.7z"/><path d="M12.1 2.7q2.42 3.65 4.7 5.8-1.13 .25-2.4 .4 2.36 2.15 4.3 4.5-1.18 .74-2.7 .5 1.39 2.24 4.3 3.9-8.18 .43-16.5 .1 2.88-2.04 4.4-4.1-1.37 .03-2.7-.4 2.7-1.6 4.3-4.6-1.41 .08-2.4-.4 3.16-2.12 4.7-5.7zM10.9 18.3q.29 1.77-.1 3.1 1.09 .12 2.5 0-.05-1.78 0-3.2"/></svg> Happy Holidays</span><span>Warm winter wishes from DoodleOS</span></span>
+</div>
 
 <header class="top" id="top">
   <div class="wrap">
-    <a class="brand" href="#main" aria-label="DoodleOS home"><img src="img/logo.svg" alt="" width="34" height="34">DoodleOS</a>
+    <a class="brand" href="#main" aria-label="DoodleOS home"><img src="img/logo.svg" alt="" width="28" height="28">DoodleOS</a>
     <nav aria-label="Sections">
       <a href="#spotlight">Features</a>
       <a href="#security">Security</a>
       <a href="#ai">AI</a>
-      <a href="#install">Install</a>
-      <a href="/hardware">Hardware</a>
       <a href="/docs/">Docs</a>
+      <a href="/academy/">Academy</a>
       <a href="/blog/">Blog</a>
-      <a href="%%DEV%%/" class="ext">Developers</a>
+      <a href="%%CLOUD%%/">Account</a><a href="%%DEV%%/" class="ext">Developers</a>
     </nav>
-    <a class="gh" href="%%SOURCE%%" target="_blank" rel="noopener" aria-label="DoodleOS on GitHub" title="DoodleOS on GitHub"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg></a>
+    <a class="gh" href="%%SOURCE%%" target="_blank" rel="noopener" aria-label="DoodleOS on GitHub" title="DoodleOS on GitHub"><svg class="hd" viewBox="0 0 24 24" aria-hidden="true"><path class="hf" transform="translate(2.3 2.3)" d="M4.4 9.6Q4.1 5.31 4.6 2.8q3.01 .16 4.7 2.6 2.41-.32 5.7 0 2.3-2.41 4.6-2.6 .81 2.43 .2 6.7c.55 1.23 .88 3.6 1 4.9-1.01 3.46-4.41 6.04-8.8 6.3s-8.2-2.3-8.7-6.3c.26-1.72 .26-3.52 1.1-4.8z"/><path d="M4.4 9.6Q4.1 5.31 4.6 2.8q3.01 .16 4.7 2.6 2.41-.32 5.7 0 2.3-2.41 4.6-2.6 .81 2.43 .2 6.7c.55 1.23 .88 3.6 1 4.9-1.01 3.46-4.41 6.04-8.8 6.3s-8.2-2.3-8.7-6.3c.26-1.72 .26-3.52 1.1-4.8zM8.6 12v1.1M15.5 12v1.1M9.4 15.1q1.1 2.1 2.7.3 1.5 1.8 2.7-.4"/></svg></a>
     <a class="btn sun small" href="#download">Download</a>
   </div>
 </header>
 
 <main id="main">
 
+<!--launch:before-->
+<section class="soon" id="soon" data-at="2026-12-23T21:00:00Z" aria-labelledby="soon-h">
+  <div class="wrap">
+    <div class="soon-text">
+      <span class="eyebrow">Coming December 24</span>
+      <h2 id="soon-h">DoodleOS 2.0</h2>
+      <div class="cd" role="timer" aria-live="off" aria-label="Time until DoodleOS 2.0">
+        <span><b>--</b>days</span><span><b>--</b>hours</span><span><b>--</b>minutes</span><span><b>--</b>seconds</span>
+      </div>
+      <p class="cd-out" aria-live="polite"><span class="cd-local"></span></p>
+    </div>
+    <video class="soon-film" src="img/teaser-2.0-b.mp4" poster="img/teaser-2.0-b.jpg" controls playsinline preload="none" aria-label="DoodleOS 2.0 teaser"></video>
+  </div>
+</section>
+<!--/launch-->
+
 <section class="hero" aria-labelledby="hero-h">
   <div class="doodles" aria-hidden="true"><i class="d1"></i><i class="d2"></i><i class="d3"></i><i class="d4"></i><i class="d5"></i></div>
   <div class="wrap">
-    <span class="eyebrow">DoodleOS %%VERSION%% · Free</span>
-    <h1 id="hero-h"><span class="w">Your</span> <span class="w">computer,</span> <span class="w">but</span> <em class="w">brighter</em><span class="w">.</span></h1>
-    <p class="lead">DoodleOS is a free operating system for PCs and laptops. Find anything with one shortcut, get thousands of apps, stay protected from the first minute, and add an AI that runs on your own computer.</p>
+    <span class="eyebrow">DoodleOS %%VERSION%%</span>
+    <h1 id="hero-h"><span class="w">Your</span> <span class="w">computer,</span> <span class="w">but</span> <em class="w" data-dd="under" data-wait="900">brighter</em><span class="w">.</span></h1>
+    <p class="lead">The friendly operating system that makes any PC feel new. Free, private, and yours in about ten minutes.</p>
     <div class="cta">
-      <a class="btn sun" href="#download"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Download DoodleOS</a>
+      <a class="btn sun" href="#download">Download DoodleOS</a>
       <a class="btn ghost" href="#install">How to install</a>
     </div>
-    <div class="facts"><span>Built on Debian 13</span><span>Intel, AMD and ARM64</span><span>Secure Boot ready</span><span>No USB stick needed</span></div>
+    <div class="facts"><span>Already on DoodleOS? 2.0 comes to your computer by itself.</span></div>
 
     <div class="demo" id="demo">
       <div class="dm-screen" role="application" aria-label="A live DoodleOS desktop. It plays by itself; click it to try Spotlight yourself.">
@@ -87,57 +134,70 @@
   </div>
 </section>
 
-<section aria-labelledby="why-h" class="band">
+<!--launch:after-->
+<section class="soon here film" id="soon" aria-labelledby="soon-h">
   <div class="wrap">
-    <div class="head c rv">
-      <span class="eyebrow">Why DoodleOS</span>
-      <h2 id="why-h">Made to feel easy from day one.</h2>
-      <p class="lead">Everything is in plain words, the important things are switched on for you, and nothing you do is a dead end.</p>
-    </div>
-    <div class="reasons">
-      <div class="reason rv tilt"><div class="big">Free</div><p>Free to download and free to use. No ads, no subscription, no account needed.</p></div>
-      <div class="reason rv tilt"><div class="big">1 shortcut</div><p><kbd>Super</kbd> + <kbd>Space</kbd> finds apps, settings and files, does sums and asks the AI.</p></div>
-      <div class="reason rv tilt"><div class="big">Undo</div><p>Every update takes a snapshot first. If something breaks, undo the last update in two clicks.</p></div>
-      <div class="reason rv tilt"><div class="big">On-device AI</div><p>Optional Gemma models run on your computer, so your questions stay on it.</p></div>
-    </div>
+    <h2 id="soon-h">See 2.0 in action.</h2>
+    <p class="soon-lead">An AI that does things for you. Your phone and your computers, working together. And a way back from almost anything.</p>
+    <video class="soon-film" src="img/film-2.0.mp4" poster="img/film-2.0.jpg" controls playsinline preload="none" aria-label="DoodleOS 2.0: the film"></video>
+    <div class="soon-go"><a class="btn sun" href="#download">Get DoodleOS 2.0</a><a class="btn ghost dark" href="%%SWITCH%%/">Moving from Windows or a Mac?</a></div>
   </div>
 </section>
 
-<section id="spotlight" aria-labelledby="spot-h">
-  <div class="wrap split">
-    <div class="txt rv">
-      <span class="eyebrow">Spotlight</span>
-      <h2 id="spot-h">Press one shortcut. Find anything.</h2>
-      <p class="lead mt"><kbd>Super</kbd> + <kbd>Space</kbd> opens Spotlight from anywhere. Start typing and it finds what you mean.</p>
-      <ul class="list">
-        <li><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></span><div><b>Apps, settings and files</b><span>Type “wifi” and jump straight to the right page in Settings.</span></div></li>
-        <li><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></span><div><b>Instant answers</b><span>Sums like 12 × 8 are answered on the spot, no AI needed.</span></div></li>
-        <li><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z"/></svg></span><div><b>Ask the AI</b><span>Press <kbd>Tab</kbd> to ask the built-in AI instead, once you’ve turned it on.</span></div></li>
-        <li><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></span><div><b>Search the web</b><span>Or send the search to your browser.</span></div></li>
-      </ul>
-    </div>
-    <figure class="real rv"><div class="shot crop float"><img src="img/spotlight-dark.png" width="1440" height="900" loading="lazy" alt="Spotlight in dark mode on a real DoodleOS computer: typing “set” finds the Settings app, with Ask AI and web search below."></div><figcaption>A real screenshot, in dark mode.</figcaption></figure>
-  </div>
-</section>
-
-<section aria-labelledby="near-h" class="band">
+<section aria-labelledby="new20-h" class="band">
   <div class="wrap">
     <div class="head c rv">
-      <span class="eyebrow">Launchpad and Control Center</span>
-      <h2 id="near-h">Everything one click away.</h2>
-      <p class="lead">The things you reach for most are always close, with no digging through menus.</p>
+      <h2 id="new20-h">See what’s <span data-dd="circle">new</span>.</h2>
     </div>
-    <div class="pair">
-      <figure class="rv"><div class="shot float"><img src="img/launchpad.png" width="1440" height="900" loading="lazy" alt="Launchpad: a grid of all apps, including App Store, Calculator, Camera, Chromium, Files, Settings and Terminal, with a search field."></div>
-        <figcaption><b>Launchpad</b><span>Every app in one place, with search. Press <kbd>Super</kbd> + <kbd>A</kbd> or <kbd>F4</kbd>.</span></figcaption></figure>
-      <figure class="rv"><div class="shot float d2"><img src="img/control.png" width="1440" height="900" loading="lazy" alt="Control Center: tiles for Wi-Fi, Bluetooth, Do Not Disturb, Dark mode, AI and Screenshot, a sound slider, and Settings, lock and power buttons."></div>
-        <figcaption><b>Control Center</b><span>Wi-Fi, Bluetooth, Do Not Disturb, dark mode and sound in one panel. Press <kbd>Super</kbd> + <kbd>C</kbd>.</span></figcaption></figure>
+    <div class="bento">
+      <div class="bt wide sun rv">
+        <div class="txt"><b class="name">Jobs</b><h3>Say it. It’s&nbsp;done.</h3><p>Tell DoodleOS what you want done. It shows you the plan first, and one click undoes it all.</p></div>
+        <div class="pic"><img src="img/2.0-jobs-plan.png" width="1440" height="900" loading="lazy" alt="Jobs on DoodleOS 2.0: “The plan” to sort the files in Downloads by kind, each file shown with where it will go, and buttons Cancel and Do all 13."></div>
+      </div>
+      <div class="bt dark rv">
+        <b class="name">Go Back</b><h3>Undo your whole computer.</h3><p>Something broke? Go back to an hour ago. Your files stay as they are now.</p>
+        <div class="pic"><img src="img/2.0-goback.png" width="1440" height="900" loading="lazy" alt="Settings, Go Back on DoodleOS 2.0: restore points for today and earlier days, each with a Go back button, and older versions of files."></div>
+      </div>
+      <div class="bt rv">
+        <b class="name">Photos</b><h3>Search for “birthday&nbsp;cake”.</h3><p>It finds what’s in your pictures, right on your computer. No internet needed.</p>
+        <div class="pic"><img src="img/2.0-photos.jpg" width="1440" height="900" loading="lazy" alt="Photos on DoodleOS 2.0: pictures grouped by month, with favorites, videos, albums, folders and a search field."></div>
+      </div>
+      <div class="bt third rv">
+        <b class="name">Face and Touch Unlock</b><h3>Look, and you’re in.</h3><p>Or use a finger. No picture ever leaves your computer.</p>
+        <div class="art"><svg class="dood" aria-hidden="true" viewBox="0 0 150 130"><path class="f" d="M50 72C49 50 62 40 80 41c18 1 30 13 29 32-1 18-13 29-30 28-17-1-28-12-29-29z"/><path class="o" d="M44 66c-1-21 13-32 31-31 17 1 29 13 28 31-1 18-13 28-30 27-16-1-28-11-29-27zM62 62v.1M86 62v.1M63 75q11 10 22 0"/><path class="o" d="M14 38V22q0-9 9-9h15M112 13h14q9 0 9 9v15M135 92v15q0 9-9 9h-15M38 116H23q-9 0-9-9V93"/></svg></div>
+      </div>
+      <a class="bt third rv" href="%%CLOUD%%/drop/">
+        <b class="name">Doodle Drop</b><h3>Send a file to any device.</h3><p>All it takes is a code. Nothing is kept on the way.</p><span class="more">Open Doodle Drop</span>
+        <div class="art"><svg class="dood" aria-hidden="true" viewBox="0 0 150 130"><path class="f" d="M26 62L132 20 100 104 72 77z"/><path class="o" d="M19 56Q72 38 128 13 114 58 95 96 80 84 64 70 42 65 19 56zM64 70Q96 44 128 13M64 70l3 28 11-17"/><path class="o" stroke-dasharray="1 11" d="M10 118q20-14 34-6t32-3"/></svg></div>
+      </a>
+      <a class="bt third rv" href="/phone-connect">
+        <b class="name">Doodle Phone Connect</b><h3>Your phone, on your computer.</h3><p>Scan one code. Files, one clipboard, a trackpad. No app needed.</p><span class="more">See how it works</span>
+        <div class="art"><svg class="dood" aria-hidden="true" viewBox="0 0 150 130"><path class="f" d="M56 20q28-4 54 0 5 48 0 96-27 4-54 0-5-48 0-96z"/><path class="o" d="M48 13q28-4 54 0 5 48 0 96-27 4-54 0-5-48 0-96zM68 23h13"/><path class="o" d="M75 78C61 69 57 57 66 54c6-1 9 4 9 8 1-4 4-9 10-7 9 3 4 15-10 23z"/><path class="o" d="M16 48q-7 14 0 28M30 54q-4 8 0 16M134 48q7 14 0 28M120 54q4 8 0 16"/></svg></div>
+      </a>
     </div>
-    <div class="reasons">
-      <div class="reason rv tilt"><b>Clipboard history</b><p><kbd>Super</kbd> + <kbd>V</kbd> brings back anything you copied earlier.</p></div>
-      <div class="reason rv tilt"><b>Screenshots</b><p><kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>S</kbd> for an area, <kbd>Print Screen</kbd> for the whole screen.</p></div>
-      <div class="reason rv tilt"><b>Printing</b><p>Most printers show up by themselves. <kbd>Super</kbd> + <kbd>P</kbd> prints the page, picture or document in front of you.</p></div>
-      <div class="reason rv tilt"><b>Settings that make sense</b><p>Every option says what it does. Search Settings to find one in a second.</p></div>
+    <p class="center-link rv"><a href="/docs/changelog">See everything new in 2.0</a></p>
+  </div>
+</section>
+<!--/launch-->
+
+<section id="spotlight" aria-labelledby="spot-h" class="band">
+  <div class="wrap">
+    <div class="head c rv">
+      <h2 id="spot-h">Find <span data-dd="under">anything</span>.</h2>
+    </div>
+    <div class="bento">
+      <div class="bt wide dark rv">
+        <div class="txt"><b class="name">Spotlight</b><h3>One shortcut for everything.</h3><p>Apps, files, settings, even sums. Press <kbd>Super</kbd> + <kbd>Space</kbd> and type.</p></div>
+        <div class="pic"><img src="img/spotlight-dark.png" width="1440" height="900" loading="lazy" alt="Spotlight in dark mode on a real DoodleOS computer: typing “photos” finds the Photos app, then Camera and Phone, with web search below."></div>
+      </div>
+      <div class="bt rv">
+        <b class="name">Launchpad</b><h3>All your apps, at a glance.</h3>
+        <div class="pic"><img src="img/launchpad.png" width="1440" height="900" loading="lazy" alt="Launchpad: a grid of all apps, including App Store, Bring Your Things, Calendar, Camera, Files, Jobs, Maps, Older Versions, Passwords, PDF Editor, Phone, Photos, Settings and What’s New, with a search field."></div>
+      </div>
+      <div class="bt rv from-r">
+        <b class="name">Control Center</b><h3>Wi-Fi, sound, dark mode. Right there.</h3>
+        <div class="pic"><img src="img/control.png" width="1440" height="900" loading="lazy" alt="Control Center: tiles for Wi-Fi, Bluetooth, Do Not Disturb, Focus, Dark mode, Night Light, AI, Screenshot, Nearby Share, Captions, Phone and Remote help, a sound slider, and Settings, lock and power buttons."></div>
+      </div>
     </div>
   </div>
 </section>
@@ -146,8 +206,8 @@
   <div class="wrap">
     <div class="head c rv">
       <span class="eyebrow">Doodle Antivirus</span>
-      <h2 id="sec-h">Viruses don’t stand a chance.</h2>
-      <p class="lead">Real-time protection checks everything the moment it arrives and seals threats in an encrypted quarantine. Tap the viruses to zap them yourself, or switch protection off to see what it’s stopping.</p>
+      <h2 id="sec-h"><span data-dd="scribble">Viruses</span> don’t stand a chance.</h2>
+      <p class="lead">Every new file is checked the moment it arrives. Go on, tap a virus.</p>
     </div>
   </div>
   <div class="av rv" id="av">
@@ -162,16 +222,17 @@
   </div>
   <div class="wrap">
     <div class="grid">
-      <div class="card rv tilt"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg></span><h3>Two engines</h3><p>ClamAV’s 3.6 million signatures plus DoodleOS’s own checks for disguised programs, macro and PDF exploits and droppers.</p></div>
-      <div class="card rv tilt"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span><h3>Encrypted quarantine</h3><p>Threats are sealed with their own key, so they can’t run or be opened by mistake. <i>Erase for Good</i> destroys the key and overwrites every byte.</p></div>
-      <div class="card rv tilt"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg></span><h3>Sandboxes everywhere</h3><p>Apps and programs from other systems run walled off. Even the virus engines can’t run programs or go online.</p></div>
-      <div class="card rv tilt"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M3 15h18M9 5v5M15 10v5M9 15v4"/></svg></span><h3>Firewall</h3><p>On from the start. It blocks connections nobody asked for; your own connections aren’t affected.</p></div>
-      <div class="card rv tilt"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3 3h4v4l3 3-3 3v4h-4l-3 3-3-3H5v-4l-3-3 3-3V5h4z"/></svg></span><h3>Secure Boot and encryption</h3><p>Starts with Secure Boot on. Encrypt the whole disk when you install, so a lost laptop keeps your files private.</p></div>
-      <div class="card rv tilt"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></span><h3>Updates you can undo</h3><p>Security fixes install by themselves, with a snapshot first. Undo the last update from Settings, or from the start-up menu if needed.</p></div>
-    </div>
-    <div class="security-shots">
-      <div class="shot crop rv float"><img src="img/settings-virus.png" width="1440" height="900" loading="lazy" alt="Settings, Virus Protection on a real DoodleOS computer: “Your computer is protected”, real-time protection on, engines DoodleOS heuristics and ClamAV, Scan now, and an empty quarantine."></div>
-      <div class="shot crop rv float d2"><img src="img/settings-security.png" width="1440" height="900" loading="lazy" alt="Settings, Privacy and Security: firewall on, automatic security fixes on, virus protection on, disk encryption, Secure Boot, app sandbox and AppArmor."></div>
+      <div class="card rv"><span class="ic"><svg class="hd" viewBox="0 0 24 24" aria-hidden="true"><path class="hf" transform="translate(2.5 2)" d="M4.9 10.9q7.54-.45 14.2 0 1.33 5.33-.1 9.9-7.25 1.39-13.9 0-.98-4.94-.2-9.9z"/><path d="M4.9 10.9q7.54-.45 14.2 0 1.33 5.33-.1 9.9-7.25 1.39-13.9 0-.98-4.94-.2-9.9zM7.7 10.6C7.05 6.14 8.67 2.83 12.1 2.9c3.58 .1 4.49 2.65 4.2 7.6M9.4 14.5v.1M14.6 14.5v.1M9.8 17.2q1.9 1.4 4.4 0"/></svg></span><h3>Locked away</h3><p>Threats are sealed, so they can’t run or be opened by mistake.</p></div>
+      <div class="card rv"><span class="ic"><svg class="hd" viewBox="0 0 24 24" aria-hidden="true"><path class="hf" transform="translate(2.5 2)" d="M12.1 2.8q5.08 2.11 8.8 5 .15 4.69-.1 8.5-4.51 2.6-8.7 5-4.84-2.84-8.8-4.9-.45-3.99 0-8.5 3.83-2.9 8.8-5.1z"/><path d="M12.1 2.8q5.08 2.11 8.8 5 .15 4.69-.1 8.5-4.51 2.6-8.7 5-4.84-2.84-8.8-4.9-.45-3.99 0-8.5 3.83-2.9 8.8-5.1zM3.5 8q4.77 1.99 8.6 4.7Q16.43 10.39 20.7 8M12.1 12.8q.21 3.69 0 8.3"/></svg></span><h3>Apps stay in their box</h3><p>Each one runs walled off from the rest of your computer.</p></div>
+      <div class="card rv"><span class="ic"><svg class="hd" viewBox="0 0 24 24" aria-hidden="true"><path class="hf" transform="translate(2.3 2.3)" d="M3.1 5.1q9.11-1.17 17.8 0 .27 6.59-.1 13.8-9.37 1-17.7 0-1.1-7.37 0-13.8z"/><path d="M3.1 5.1q9.11-1.17 17.8 0 .27 6.59-.1 13.8-9.37 1-17.7 0-1.1-7.37 0-13.8zM3.3 9.8q8.79-.99 17.5 .1M3.2 14.5q8.93 .77 17.6-.1M9 5.1q.51 2.31 0 4.6M15.1 10q-.43 2.54 0 4.4M8.9 14.7q-.04 1.92 0 4.3"/></svg></span><h3>Firewall on</h3><p>It blocks connections nobody asked for, from the first start.</p></div>
+      <div class="card rv"><span class="ic"><svg class="hd" viewBox="0 0 24 24" aria-hidden="true"><path class="hf" transform="translate(2.3 2.3)" d="M7.9 11.7c2.67 .15 4.44 1.3 5 4.6-.11 2.77-2.12 4.59-4.8 4.9-3.07 .31-5.14-1.62-4.9-4.7-.31-2.5 2.54-4.89 4.7-4.8z"/><path d="M7.9 11.7c2.67 .15 4.44 1.3 5 4.6-.11 2.77-2.12 4.59-4.8 4.9-3.07 .31-5.14-1.62-4.9-4.7-.31-2.5 2.54-4.89 4.7-4.8zM11.5 12.9q4.18-4.05 8.9-8.9M16.3 8.1q1.22 .99 3.1 3.2M19.2 5.2q.91 1.32 2.1 2.2M7.5 16.8v.1"/></svg></span><h3>Lost laptop, safe files</h3><p>Encrypt the disk when you install. Only you can open it.</p></div>
+      <div class="card rv"><span class="ic"><svg class="hd" viewBox="0 0 24 24" aria-hidden="true"><path class="hf" transform="translate(2.5 2)" d="M8.700 9.600q10.800-1.300 11.400 5.300-.4 6-9.200 5.400-3.500-4.700-2.200-10.700z"/><path d="M8.6 4.1Q6.52 6.19 3.5 9.3q2.56 3.05 5.3 4.9M3.9 9.3q5.93-.19 11 .1c3.99 .71 5.19 3.04 5.7 5.8-.33 2.98-2.43 4.92-6 5.3q-2.13 .23-4-.1"/></svg></span><h3>Updates you can undo</h3><p>Something broke? Two clicks and the update is gone.</p></div>
+<!--launch:before-->
+      <div class="card rv"><span class="ic"><svg class="hd" viewBox="0 0 24 24" aria-hidden="true"><path class="hf" transform="translate(2.6 1.7)" d="M12 4c4.700 0 7.600 3.300 7.500 8-.1 4.900-2.300 8.700-7.600 8.700-5 0-7.500-3.700-7.500-8.600 0-4.800 3-8.100 7.600-8.100z"/><path d="M6 17.7c.9-1.95 1.94-3.33 1.5-5.8-.11-3.15 2.04-4.86 4.6-4.5 2.37 .7 3.98 1.91 4.5 4.7 .13 3.27-.76 5.82-1.5 8M12 11.8c.14 4.06-.2 6.41-2.4 9.3M4 13.7c-.62-5.5 2.93-9.63 8-9.7 2.18-.38 3.82 .28 5.2 2.1M19.7 10.2c.63 2.21 .65 4.78-.5 7.5"/></svg></span><h3>Private by default</h3><p>No ads, no tracking, and no account needed.</p></div>
+<!--/launch-->
+<!--launch:after-->
+      <div class="card rv"><span class="ic"><svg class="hd" viewBox="0 0 24 24" aria-hidden="true"><path class="hf" transform="translate(2.3 2.3)" d="M4.900 12.700q6.100-.7 12.200 0 .6 4.200-.1 8.200-5.900.7-12 0-.8-4-.1-8.200z"/><path d="M4.9 12.7q6.7-.14 12.2 0 .42 4.43-.1 8.2-5.8 .44-12 0-.36-4.61-.1-8.2zM7.4 12.4C6.7 8.65 9.17 5.95 11.2 6.2c2.75-.16 4.34 1.69 3.5 6.2M11 15.9v2M17.3 3.2q3.71 .8 4.2 4.4M16.2 6.5q1.47 .63 2.3 2.4"/></svg></span><h3>Left it behind?</h3><p>Lock it from any browser, on any device.</p></div>
+<!--/launch-->
     </div>
   </div>
 </section>
@@ -180,8 +241,8 @@
   <div class="wrap">
     <div class="head c rv">
       <span class="eyebrow">App Check</span>
-      <h2 id="ac-h">Nothing runs behind your back.</h2>
-      <p class="lead">Before anything opens for the first time, DoodleOS checks where it came from and what’s inside. Pick a file and watch.</p>
+      <h2 id="ac-h">Nothing runs behind your <span data-dd="under">back</span>.</h2>
+      <p class="lead">DoodleOS checks every new app before it opens. Pick a file and watch.</p>
     </div>
     <div class="ac rv">
       <div class="ac-files" role="group" aria-label="Pick a file to open">
@@ -208,48 +269,23 @@
   <div class="wrap split flip">
     <div class="txt rv">
       <span class="eyebrow">Built-in AI</span>
-      <h2 id="ai-h">An AI that lives on your computer.</h2>
-      <p class="lead mt">DoodleOS runs Google’s open Gemma models right on your own hardware. It’s optional: nothing is downloaded until you pick a model, and you can delete it any time.</p>
+      <h2 id="ai-h">An AI that lives on <span data-dd="circle">your</span> computer.</h2>
+      <p class="lead mt">Ask it anything. Your questions never leave your computer, and it works offline.</p>
       <ul class="list">
-        <li><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span><div><b>Private by design</b><span>Answers are worked out on your computer. Your questions aren’t sent to a server, and it works offline.</span></div></li>
-        <li><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg></span><div><b>Picks what fits</b><span>DoodleOS looks at your memory and disk and recommends the model that will feel quick.</span></div></li>
-        <li><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></span><div><b>Ask about your screen</b><span><kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>A</kbd>: select part of the screen and ask about it.</span></div></li>
+        <li><span class="ic"><svg class="hd" viewBox="0 0 24 24" aria-hidden="true"><path class="hf" transform="translate(2.5 2)" d="M4.9 10.9q7.54-.45 14.2 0 1.33 5.33-.1 9.9-7.25 1.39-13.9 0-.98-4.94-.2-9.9z"/><path d="M4.9 10.9q7.54-.45 14.2 0 1.33 5.33-.1 9.9-7.25 1.39-13.9 0-.98-4.94-.2-9.9zM7.7 10.6C7.05 6.14 8.67 2.83 12.1 2.9c3.58 .1 4.49 2.65 4.2 7.6M9.4 14.5v.1M14.6 14.5v.1M9.8 17.2q1.9 1.4 4.4 0"/></svg></span><div><b>Off until you want it</b><span>Nothing is downloaded until you say so.</span></div></li>
+        <li><span class="ic"><svg class="hd" viewBox="0 0 24 24" aria-hidden="true"><path class="hf" transform="translate(2.3 2.3)" d="M6.1 6q5.58-.88 11.8 0 .01 5.57 0 11.9-6.12 .62-11.8 0-.09-6.42 0-11.9z"/><path d="M6.1 6q5.58-.88 11.8 0 .01 5.57 0 11.9-6.12 .62-11.8 0-.09-6.42 0-11.9zM9.1 2.3q-.06 1.95 0 3.4M15 2.2q-.3 1.57 0 3.5M9 18.3q.01 1.46 .1 3.5M15 18.2q-.01 1.39 0 3.6M2.3 9.1q1.54 .21 3.5 0M2.2 15q1.75 .03 3.5 0M18.3 9q1.4 .01 3.5 .1M18.2 15.1q1.38 .07 3.6-.1M10 10.7v.1M14.1 10.7v.1M10 13.6q2 1.7 4 0"/></svg></span><div><b>Picks what fits</b><span>DoodleOS suggests the right AI for your computer.</span></div></li>
+        <li><span class="ic"><svg class="hd" viewBox="0 0 24 24" aria-hidden="true"><path class="hf" transform="translate(2.3 2.3)" d="M3 4.2q8.39-.93 18 0 .93 6.12 0 12-9.21 1.07-18 0-.06-5.66 0-12z"/><path d="M3 4.2q8.39-.93 18 0 .93 6.12 0 12-9.21 1.07-18 0-.06-5.66 0-12zM12 16.6q-.19 1.77 0 3.7M7.7 20.5q3.82-.11 8.6 0M10.1 8.5c.26-2.63 3.83-2.43 3.8 .1 .21 1.47-2.28 1.19-1.9 2.9M12 13.6v.1"/></svg></span><div><b>Ask about your screen</b><span><kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>A</kbd>, draw a box, and ask.</span></div></li>
       </ul>
-      <div class="models" aria-label="Models you can choose"><span>Gemma 4 E2B · 3.4 GB</span><span>E4B · 5.2 GB</span><span>12B · 7.2 GB</span><span>26B-A4B · 15 GB</span><span>31B · 18 GB</span></div>
+      <a class="more" href="/docs/ai">Which AI fits my computer?</a>
     </div>
     <div class="aid rv" id="aid">
       <div class="aid-win">
-        <div class="aid-top"><span class="aid-badge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z"/></svg> AI · on this computer</span><span class="aid-off"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8.8a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M3 3l18 18"/></svg> Offline: still works</span></div>
-        <div class="aid-q"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><span></span></div>
+        <div class="aid-top"><span class="aid-badge"><svg class="hd" viewBox="0 0 24 24" aria-hidden="true"><path d="M11.8 2.7q.69 5.3 2.9 7.2 1.91 1.15 6.5 2.1-4.7 1.34-6.7 2.5-1.15 1.51-2.6 6.9-.9-5.89-2.7-7Q7 13.3 2.8 12.1q4.38-1.16 6.5-2.4 2.12-1.23 2.5-7z"/></svg> AI · on this computer</span><span class="aid-off"><svg class="hd" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.2 9q4.26-3.87 9.8-4.2T21.9 8.8M5.2 12.6q3.46-2.68 6.9-2.8t6.8 2.7M8.5 16.1q1.54-1.09 3.5-1.3t3.5 1.2M12 19.5v.1M3.6 3.4Q11.34 11.88 20.6 20.6"/></svg> Offline: still works</span></div>
+        <div class="aid-q"><svg class="hd" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.7 3.8c3.86-.4 7.2 2.92 7.1 6.7-.08 4.3-2.81 6.86-6.9 7.1-3.72-.01-7.38-2.69-7.1-6.7-.03-3.9 2.91-6.7 7.3-7M16.1 16.2q2.25 1.76 4.5 4.5"/></svg><span></span></div>
         <div class="aid-a" aria-live="polite"></div>
       </div>
       <div class="aid-chips" role="group" aria-label="Example questions"><button>Summarize an email</button><button>Plan a quick dinner</button><button>What’s a firewall?</button></div>
-      <p class="aid-note">Example answers, written to show how it feels. On DoodleOS they come from the model on your computer.</p>
-    </div>
-  </div>
-  <div class="wrap">
-    <div class="airec rv" id="airec">
-      <div class="airec-top">
-        <h3>Which Gemma 4 model fits your computer?</h3>
-        <div class="airec-pills" role="group" aria-label="Select your computer's RAM">
-          <button type="button" class="airec-pill" data-ram="8" aria-pressed="false">8 GB RAM</button>
-          <button type="button" class="airec-pill on" data-ram="16" aria-pressed="true">12–16 GB RAM</button>
-          <button type="button" class="airec-pill" data-ram="32" aria-pressed="false">24–32 GB RAM</button>
-          <button type="button" class="airec-pill" data-ram="64" aria-pressed="false">64 GB+ RAM</button>
-        </div>
-      </div>
-      <div class="airec-card" aria-live="polite">
-        <div>
-          <span class="m-tag" id="ai-r-tag">Recommended for 12–16 GB RAM</span>
-          <h4 id="ai-r-name">Gemma 4 E4B or 12B</h4>
-          <p id="ai-r-desc">The sweet spot for most modern laptops. Sharp writing, screen vision questions (Super + Shift + A), and solid code explanations—completely offline.</p>
-        </div>
-        <div class="airec-stats">
-          <div class="airec-stat"><span>Download size</span><b id="ai-r-dl">5.2 – 7.2 GB</b></div>
-          <div class="airec-stat"><span>Memory used</span><b id="ai-r-ram">~6–9 GB while active</b></div>
-          <div class="airec-stat"><span>Best for</span><b id="ai-r-best">Writing, vision &amp; coding</b></div>
-        </div>
-      </div>
+      <p class="aid-note">Example answers, to show how it feels.</p>
     </div>
   </div>
 </section>
@@ -259,16 +295,24 @@
     <div class="txt rv">
       <span class="eyebrow">Apps</span>
       <h2 id="apps-h">Thousands of apps. Even your Windows programs.</h2>
-      <p class="lead mt">The App Store brings in thousands of free apps from Flathub, each in its own safe sandbox. The everyday essentials are already there.</p>
+      <p class="lead mt">They’re in the App Store, free. The everyday ones are already on your computer.</p>
     </div>
     <div class="rv">
       <div class="chips" aria-label="Apps included">
-        <span>App Store</span><span>Chromium</span><span>Files</span><span>Text Editor</span><span>Calculator</span><span>Camera</span><span>Image Viewer</span><span>Papers (PDF)</span><span>Showtime (video)</span><span>Disks</span><span>Terminal</span>
+        <span>Web</span><span>Files</span><span>Text Editor</span><span>Calculator</span><span>Camera</span><span>PDFs</span><span>Videos</span>
+<!--launch:after-->
+        <span>Photos</span><span>Calendar</span><span>Maps</span><span>Passwords</span>
+<!--/launch-->
       </div>
       <div class="exe">
-        <span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01"/></svg></span>
-        <div><b>Windows programs, with your permission</b>
-          <p>Open a <b>.exe</b> and DoodleOS asks first. Say yes and it sets up Windows support (Wine) the first time, then runs the program in the sandbox. Many programs work well; some, like games with anti-cheat, don’t.</p></div>
+        <span class="ic"><svg class="hd" viewBox="0 0 24 24" aria-hidden="true"><path class="hf" transform="translate(2.5 2)" d="M3 4.2q9.51-.66 18 0 .08 8.09 0 15.6-8.78 .78-18 0-.59-8.23 0-15.6z"/><path d="M3 4.2q9.51-.66 18 0 .08 8.09 0 15.6-8.78 .78-18 0-.59-8.23 0-15.6zM3.2 9q9.34-.13 17.7 0M6.4 6.6v.1M9.5 6.6v.1M9 12.9v.1M15 12.9v.1M9.5 15.7q2.64 1.97 5 0"/></svg></span>
+        <div><b>Windows programs</b>
+          <p>Open a <b>.exe</b>, say yes, and it runs. Many work well. Some don’t, like games with anti-cheat.</p></div>
+      </div>
+      <div class="exe">
+        <span class="ic"><svg class="hd" viewBox="0 0 24 24" aria-hidden="true"><path class="hf" transform="translate(2.5 2)" d="M3.2 8q8.46-1.03 17.7 0 .63 6.31 0 12-9.11 .61-17.6 0-.2-5.7-.1-12z"/><path d="M3.2 8q8.46-1.03 17.7 0 .63 6.31 0 12-9.11 .61-17.6 0-.2-5.7-.1-12zM3.3 8q1.43-1.83 2.1-4.2 6.21-1.04 13.1 0 1.17 2.33 2.3 4.2M12.1 10.8q-.04 3.12 0 6.2M8.9 14q1.07 2.01 3.2 3.1 1.94-1.08 3-3.2"/></svg></span>
+        <div><b>.tar.gz, made clear</b>
+          <p>Double-click one to see what’s inside. One click takes the files out, and you can make your own.</p></div>
       </div>
     </div>
   </div>
@@ -277,9 +321,8 @@
 <section class="band" aria-labelledby="look-h">
   <div class="wrap">
     <div class="head c rv">
-      <span class="eyebrow">Light and dark</span>
       <h2 id="look-h">Bright by day. Easy on the eyes at night.</h2>
-      <p class="lead">Choose Light, Dark or Auto, which switches at 7 pm and back at 7 am. Night Light warms the colours in the evening, too. Drag to compare.</p>
+      <p class="lead">Light, dark, or let DoodleOS switch by itself. Drag to compare.</p>
     </div>
     <div class="compare rv" id="compare">
       <img src="img/settings-appearance.png" width="1440" height="900" loading="lazy" alt="Settings in light mode, on the Appearance page.">
@@ -291,14 +334,59 @@
   </div>
 </section>
 
+<!--launch:after-->
+<section id="sites" class="band" aria-labelledby="sites-h">
+  <div class="wrap">
+    <div class="head c rv">
+      <h2 id="sites-h">There’s <span data-dd="circle">more</span> to DoodleOS.</h2>
+    </div>
+    <div class="bento">
+      <a class="bt wide sun rv" href="%%SWITCH%%/">
+        <div class="txt"><b class="name">SwitchToDoodleOS</b><h3>Bring everything with&nbsp;you.</h3><p>Files, pictures, music and bookmarks, from Windows, a Mac or Linux.</p><span class="more">Move your things</span></div>
+        <div class="art"><svg class="dood move" viewBox="30 0 860 250" aria-hidden="true">
+    <path class="f" d="M62 84q82-9 162-2 7 62 1 126-82 9-162 2-8-64-1-126z"/>
+    <path class="o" d="M50 72q82-9 162-2 7 62 1 126-82 9-162 2-8-64-1-126z"/><path class="w" d="M72 92q60-6 118 0 4 42 0 80-60 6-118 0-4-40 0-80z"/><path class="o" d="M72 92q60-6 118 0 4 42 0 80-60 6-118 0-4-40 0-80zM101 124h15M146 124h15M118 149q13-6 26 0M106 200l-5 24M156 200l6 24M76 228q55-7 112 0"/>
+    <path class="o" d="M226 52h17l-17 19h17M256 24h12l-12 14h12"/>
+    <path class="o" stroke-dasharray="1 13" d="M250 150C330 188 392 190 452 182S574 150 630 142"/><path class="o" d="M612 126l22 15-18 20"/>
+    <g class="go"><path class="f" d="M306 74l58-6 5 50-58 6z"/><path class="o" d="M298 66l58-6 5 50-58 6zM304 106l15-19 11 10 9-8 16 16M342 74v.1"/></g>
+    <g class="go b"><path class="f" d="M420 116a11 9 0 1 0 22 0 11 9 0 1 0-22 0zM456 107a11 9 0 1 0 22 0 11 9 0 1 0-22 0z"/><path class="o" d="M414 109a11 9 0 1 0 22 0 11 9 0 1 0-22 0zM450 100a11 9 0 1 0 22 0 11 9 0 1 0-22 0zM436 109V62l36-8v46M436 76l36-8"/></g>
+    <g class="go c"><path class="f" d="M534 62l22-2 7 9 38-3 4 45-68 5z"/><path class="o" d="M526 53l22-2 7 9 38-3 4 45-68 5zM528 72l66-5"/></g>
+    <path class="f" d="M682 74q90-9 176 0 6 56 0 116-88 7-176 0-7-58 0-116z"/>
+    <path class="w" d="M670 62q90-9 176 0 6 56 0 116-88 7-176 0-7-58 0-116z"/><path class="o" d="M670 62q90-9 176 0 6 56 0 116-88 7-176 0-7-58 0-116zM640 204q118-9 236 0l-11 20q-107 8-214 0zM729 106v.1M788 106v.1M733 130q26 24 52 0M758 36V18M708 42l-9-16M808 42l9-16"/>
+  </svg></div>
+      </a>
+      <a class="bt half rv" href="/academy/">
+        <b class="name">DoodleOS Academy</b><h3>New here? Watch and&nbsp;learn.</h3><p>20 short videos. Watch one, try it, tick it off.</p><span class="more">Start learning</span>
+        <div class="art"><svg class="dood" viewBox="0 0 150 130" aria-hidden="true"><path class="f" d="M28 30q50-7 100 0 5 38-1 78-50 7-98 0-6-40-1-78z"/><path class="o" d="M20 22q50-7 100 0 5 38-1 78-50 7-98 0-6-40-1-78zM59 43q-2 18 0 36 16-7 31-18-14-11-31-18z"/></svg></div>
+      </a>
+      <a class="bt half dark rv" href="%%CLOUD%%/">
+        <b class="name">Doodle Account</b><h3>Lost it? Lock&nbsp;it.</h3><p>Lock a lost computer or set up your family, from any browser.</p><span class="more">Open Doodle Account</span>
+        <div class="art"><svg class="dood" aria-hidden="true" viewBox="0 0 150 130"><path class="f" d="M42 64q38-6 76 0 4 28-1 54-38 6-74 0-6-26-1-54z"/><path class="o" d="M34 56q38-6 76 0 4 28-1 54-38 6-74 0-6-26-1-54zM46 53C43 24 54 13 72 13c17 0 27 12 25 40M58 78v.1M85 78v.1M59 91q13 10 26 0"/></svg></div>
+      </a>
+      <a class="bt third rv" href="%%DEV%%/">
+        <b class="name">DoodleOS Developers</b><h3>Make your own&nbsp;app.</h3><p>Free tools for Mac, Windows and Linux.</p><span class="more">Start building</span>
+        <div class="art"><svg class="dood" viewBox="0 0 150 130" aria-hidden="true"><path class="f" d="M28 30q50-7 100 0 5 38-1 78-50 7-98 0-6-40-1-78z"/><path class="o" d="M20 22q50-7 100 0 5 38-1 78-50 7-98 0-6-40-1-78zM19 41q50-5 102 0M53 57L38 70l15 13M87 57l15 13-15 13M77 54L63 87"/></svg></div>
+      </a>
+      <a class="bt third rv" href="/docs/">
+        <b class="name">Guides</b><h3>How do I…?</h3><p>Short answers, for every part of DoodleOS.</p><span class="more">Open the guides</span>
+        <div class="art"><svg class="dood" viewBox="0 0 150 130" aria-hidden="true"><path class="f" d="M82 38Q56 22 26 30 23 70 26 106 58 98 82 114 108 98 138 106 141 68 138 30 108 22 82 38z"/><path class="o" d="M74 30Q48 14 18 22 15 62 18 98 50 90 74 106 100 90 130 98 133 60 130 22 100 14 74 30zM74 30Q76 68 74 106M33 42q14-1 26 5M33 61q14-1 26 5M90 47q13-6 26-5M90 66q13-6 26-5"/></svg></div>
+      </a>
+      <a class="bt third rv" href="/blog/">
+        <b class="name">Blog</b><h3>Stories and&nbsp;tips.</h3><p>Get more out of your computer.</p><span class="more">Read the blog</span>
+        <div class="art"><svg class="dood" viewBox="0 0 150 130" aria-hidden="true"><path class="f" d="M36 22q32-4 64 0 3 48 0 98-32 4-64 0-4-50 0-98z"/><path class="o" d="M28 14q32-4 64 0 3 48 0 98-32 4-64 0-4-50 0-98zM43 36q17-2 34 0M43 54q14-2 26 0M43 72q8-1 15 0M128 34L88 88l-7 20 19-11 41-53q-5-8-13-10z"/></svg></div>
+      </a>
+    </div>
+  </div>
+</section>
+<!--/launch-->
+
 <section class="story" id="story" aria-labelledby="story-h">
   <div class="st-sticky">
     <div class="wrap st-grid">
       <div class="st-side">
-        <span class="eyebrow">Install</span>
         <h2 id="story-h">From Windows to DoodleOS in one line.</h2>
         <ol class="st-steps">
-          <li><b>Paste one line</b><span>In PowerShell, as administrator.</span></li>
+          <li><b>Paste one line</b><span>In PowerShell or Command Prompt, then choose Yes.</span></li>
           <li><b>It downloads and checks DoodleOS</b><span>The right version for your PC, matched against its SHA-256.</span></li>
           <li><b>Restart</b><span>The installer starts by itself, just this once.</span></li>
           <li><b>Keep Windows, or replace it</b><span>Encrypt the disk if you like. About ten minutes.</span></li>
@@ -310,7 +398,7 @@
         <div class="st-scene st-term on">
           <div class="st-win"><div class="st-title"><i></i><i></i><i></i><span>Administrator: PowerShell</span></div>
             <div class="st-body"><span class="pr">PS C:\&gt;</span> <span class="st-type"></span><span class="caret"></span>
-              <div class="st-dl"><span>Downloading DoodleOS 1.05 (x86_64)</span><div class="st-bar"><i></i></div><span class="st-pct">0%</span></div>
+              <div class="st-dl"><span>Downloading DoodleOS %%VERSION%% (x86_64)</span><div class="st-bar"><i></i></div><span class="st-pct">0%</span></div>
               <div class="st-line ok">✓ Checked: the download matches its SHA-256</div>
               <div class="st-line">Keep Windows next to DoodleOS? [y/N] <b>y</b></div>
               <div class="st-line">Restart now? [y/N] <b>y</b></div>
@@ -336,9 +424,8 @@
 <section id="install" aria-labelledby="inst-h">
   <div class="wrap">
     <div class="head c rv">
-      <span class="eyebrow">Install</span>
-      <h2 id="inst-h">Install it your way. No USB stick needed.</h2>
-      <p class="lead">Try DoodleOS first if you like: nothing on your computer changes until you choose a disk and press Install. Keep Windows next to it, or replace it.</p>
+      <h2 id="inst-h">No USB stick <span data-dd="burst">needed</span>.</h2>
+      <p class="lead">Keep Windows next to it, or replace it. You choose.</p>
     </div>
     <div class="tabs" role="tablist" aria-label="Ways to install">
       <button role="tab" id="t-win" aria-controls="p-win" aria-selected="true">From Windows</button>
@@ -348,17 +435,16 @@
 
     <div class="panel" role="tabpanel" id="p-win" aria-labelledby="t-win">
       <ol class="steps">
-        <li><div><b>Open PowerShell as administrator</b><span>Start menu → type <i>PowerShell</i> → <i>Run as administrator</i>.</span></div></li>
+        <li><div><b>Open PowerShell</b><span>Start menu → type <i>PowerShell</i> → open it. Command Prompt works too.</span></div></li>
         <li><div><b>Paste this and press Enter</b>
-          <div class="code" id="c-win">irm %%SITE%%/install/from-windows.ps1 -OutFile $env:TEMP\doodleos.ps1
-powershell -ExecutionPolicy Bypass -File $env:TEMP\doodleos.ps1<button class="copy" data-copy="c-win" aria-label="Copy the command"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button></div></div></li>
-        <li><div><b>Answer one question</b><span>Keep Windows next to DoodleOS, or replace it. The right DoodleOS for your PC downloads and is checked.</span></div></li>
+          <div class="code" id="c-win">powershell -NoProfile -ExecutionPolicy Bypass -Command "cd ([IO.Path]::GetTempPath()); irm %%SITE%%/install/from-windows.ps1 -OutFile doodleos.ps1; .\doodleos.ps1"<button class="copy" data-copy="c-win" aria-label="Copy the command"><svg class="hd" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.2 9.1q5.93-.79 11.7 0 .41 5.88 0 11.8-6.19 .58-11.7 0-.3-5.64 0-11.8zM5.2 15.1q-1.96-.06-2-2.1-.01-4 .1-8.2 .15-1.83 2-1.8 4.14-.35 8 .1 1.83 .19 1.8 2"/></svg></button></div></div></li>
+        <li><div><b>Choose Yes, then answer one question</b><span>Windows asks to allow changes: choose <i>Yes</i>. Then: Keep Windows next to DoodleOS, or replace it. The right DoodleOS for your PC downloads and is checked.</span></div></li>
         <li><div><b>Restart</b><span>The installer starts by itself.</span></div></li>
       </ol>
       <div class="side">
-        <p class="note"><b>What it changes on Windows:</b> it takes 4.5 GB from C: for a small start-up partition and adds a one-time start-up entry. If BitLocker is on, it’s paused for two restarts. Once DoodleOS is installed next to Windows, both are removed again.</p>
-        <p class="note"><b>Needs</b> a UEFI PC with 6 GB of memory and about 9 GB free on C: (the download and a 4.5 GB start-up partition), plus room for DoodleOS if you keep Windows. Secure Boot can stay on.</p>
-        <p class="note"><b>Windows starts instead of the installer?</b> Your PC blocks other systems. In the firmware settings (often F2 or Del at power-on), allow the <i>Microsoft third-party UEFI CA</i>, or turn Secure Boot off for the install.</p>
+        <details class="note"><summary>What it changes on Windows</summary><p>It takes 4.5 GB from C: for a small start-up partition and adds a one-time start-up entry. If BitLocker is on, it’s paused for two restarts. Once DoodleOS is installed next to Windows, both are removed again.</p></details>
+        <details class="note"><summary>What you need</summary><p>A UEFI PC with 6 GB of memory and about 9 GB free on C: (the download and a 4.5 GB start-up partition), plus room for DoodleOS if you keep Windows. Secure Boot can stay on.</p></details>
+        <details class="note"><summary>Windows starts instead of the installer?</summary><p>Your PC blocks other systems. In the firmware settings (often F2 or Del at power-on), allow the <i>Microsoft third-party UEFI CA</i>, or turn Secure Boot off for the install.</p></details>
       </div>
     </div>
 
@@ -366,13 +452,13 @@ powershell -ExecutionPolicy Bypass -File $env:TEMP\doodleos.ps1<button class="co
       <ol class="steps">
         <li><div><b>Open a terminal</b><span>On most systems: <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>T</kbd>.</span></div></li>
         <li><div><b>Paste this and press Enter</b>
-          <div class="code" id="c-linux">curl -fsSL %%SITE%%/install/from-linux.sh | sudo sh<button class="copy" data-copy="c-linux" aria-label="Copy the command"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button></div>
+          <div class="code" id="c-linux">curl -fsSL %%SITE%%/install/from-linux.sh | sudo sh<button class="copy" data-copy="c-linux" aria-label="Copy the command"><svg class="hd" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.2 9.1q5.93-.79 11.7 0 .41 5.88 0 11.8-6.19 .58-11.7 0-.3-5.64 0-11.8zM5.2 15.1q-1.96-.06-2-2.1-.01-4 .1-8.2 .15-1.83 2-1.8 4.14-.35 8 .1 1.83 .19 1.8 2"/></svg></button></div>
           <span class="mt8">It downloads the right DoodleOS, checks it and adds <i>Install DoodleOS</i> to the start-up menu.</span></div></li>
         <li><div><b>Restart</b><span>The installer starts by itself, just this once. Next time, your current system starts as usual.</span></div></li>
       </ol>
       <div class="side">
-        <p class="note"><b>Works from</b> any Linux that starts with GRUB: Ubuntu, Debian, Fedora, Mint, Pop!_OS and most others. Needs 6 GB of memory and 4 GB of free space.</p>
-        <p class="note"><b>Secure Boot:</b> with it on, this works from Debian. From Ubuntu, Fedora and others, turn Secure Boot off for the install (you can turn it back on afterwards), or use a USB stick.</p>
+        <details class="note"><summary>What you need</summary><p>Any Linux that starts with GRUB: Ubuntu, Debian, Fedora, Mint, Pop!_OS and most others. Needs 6 GB of memory and 4 GB of free space.</p></details>
+        <details class="note"><summary>Secure Boot</summary><p>With it on, this works from Debian. From Ubuntu, Fedora and others, turn Secure Boot off for the install (you can turn it back on afterwards), or use a USB stick.</p></details>
       </div>
     </div>
 
@@ -384,8 +470,8 @@ powershell -ExecutionPolicy Bypass -File $env:TEMP\doodleos.ps1<button class="co
         <li><div><b>Try it, then install</b><span>Everything works while you try it. <i>Install DoodleOS</i> is in the Dock.</span></div></li>
       </ol>
       <div class="side">
-        <p class="note"><b>Apple-silicon Macs:</b> run DoodleOS in a virtual machine such as UTM (free), with the ARM64 version. <b>Intel Macs:</b> use a USB stick and hold Option at start-up.</p>
-        <p class="note"><b>Raspberry Pi 4 and 5:</b> put UEFI firmware on the SD card first, then start the ARM64 version from USB.</p>
+        <details class="note"><summary>On a Mac</summary><p>Apple silicon: run DoodleOS in a virtual machine such as UTM (free), with the ARM64 version. Intel: use a USB stick and hold Option at start-up.</p></details>
+        <details class="note"><summary>On a Raspberry Pi 4 or 5</summary><p>Put UEFI firmware on the SD card first, then start the ARM64 version from USB.</p></details>
       </div>
     </div>
   </div>
@@ -394,93 +480,59 @@ powershell -ExecutionPolicy Bypass -File $env:TEMP\doodleos.ps1<button class="co
 <section id="download" class="band" aria-labelledby="dl-h">
   <div class="wrap">
     <div class="head c rv">
-      <span class="eyebrow">Download</span>
       <h2 id="dl-h">Get DoodleOS %%VERSION%%</h2>
-      <p class="lead">Free. Pick the version for your computer’s processor: most PCs and laptops need x86_64. Once installed, it updates itself to %%VERSION%%, the newest version.</p>
+      <p class="lead">Free. Not sure which one? Take the first.</p>
+      <p class="muted mt10">Needs 4 GB of memory and a 32 GB disk. <a href="/hardware">Will it work on my computer?</a></p>
     </div>
     <div class="dl">
-      <div class="pick rv tilt" id="pick-amd64">
+      <div class="pick rv" id="pick-amd64">
         <span class="rectag">For this computer</span>
-        <h3>x86_64</h3>
-        <p class="for">For PCs and laptops with Intel or AMD processors. Works with Secure Boot on.</p>
-        <div class="meta"><span>ISO image</span><span>%%AMD64_SIZE%%</span></div>
-        <div class="sha"><div><small>SHA-256</small><span id="sha-amd64">%%AMD64_SHA%%</span></div><button class="copy" data-copy="sha-amd64" aria-label="Copy the x86_64 checksum"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button></div>
-        <a class="btn sun" href="%%BASE%%/doodleos-%%RELEASE%%-amd64.iso" download><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Download for x86_64</a>
-        <p class="from"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>Straight from GitHub</p>
+        <h3>Most computers</h3>
+        <p class="for">PCs and laptops with Intel or AMD inside.</p>
+        <div class="meta"><span>x86_64</span><span>%%AMD64_SIZE%%</span></div>
+        <a class="btn sun" href="%%BASE%%/doodleos-%%RELEASE%%-amd64.iso" download><svg class="hd" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.1 3.1q-.33 6.16 0 11.9M6.9 10q2.59 2.6 5.2 5.2 2.53-2.65 5-5.3M4.5 20.7q7.5-.61 15.1 0"/></svg>Download<span class="vh"> for x86_64</span></a>
+        <p class="from"><svg class="hd" viewBox="0 0 24 24" aria-hidden="true"><path class="hf" transform="translate(2.3 2.3)" d="M4.4 9.6Q4.1 5.31 4.6 2.8q3.01 .16 4.7 2.6 2.41-.32 5.7 0 2.3-2.41 4.6-2.6 .81 2.43 .2 6.7c.55 1.23 .88 3.6 1 4.9-1.01 3.46-4.41 6.04-8.8 6.3s-8.2-2.3-8.7-6.3c.26-1.72 .26-3.52 1.1-4.8z"/><path d="M4.4 9.6Q4.1 5.31 4.6 2.8q3.01 .16 4.7 2.6 2.41-.32 5.7 0 2.3-2.41 4.6-2.6 .81 2.43 .2 6.7c.55 1.23 .88 3.6 1 4.9-1.01 3.46-4.41 6.04-8.8 6.3s-8.2-2.3-8.7-6.3c.26-1.72 .26-3.52 1.1-4.8zM8.6 12v1.1M15.5 12v1.1M9.4 15.1q1.1 2.1 2.7.3 1.5 1.8 2.7-.4"/></svg>Straight from GitHub</p>
       </div>
-      <div class="pick rv tilt" id="pick-arm64">
+      <div class="pick rv" id="pick-arm64">
         <span class="rectag">For this computer</span>
-        <h3>ARM64</h3>
-        <p class="for">For ARM64 computers that start with UEFI, like Snapdragon laptops, and for virtual machines on Apple-silicon Macs.</p>
-        <div class="meta"><span>ISO image</span><span>%%ARM64_SIZE%%</span></div>
-        <div class="sha"><div><small>SHA-256</small><span id="sha-arm64">%%ARM64_SHA%%</span></div><button class="copy" data-copy="sha-arm64" aria-label="Copy the ARM64 checksum"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button></div>
-        <a class="btn sun" href="%%BASE%%/doodleos-%%RELEASE%%-arm64.iso" download><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Download for ARM64</a>
-        <p class="from"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>Straight from GitHub</p>
+        <h3>ARM computers</h3>
+        <p class="for">Snapdragon laptops, and virtual machines on newer Macs.</p>
+        <div class="meta"><span>ARM64</span><span>%%ARM64_SIZE%%</span></div>
+        <a class="btn sun" href="%%BASE%%/doodleos-%%RELEASE%%-arm64.iso" download><svg class="hd" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.1 3.1q-.33 6.16 0 11.9M6.9 10q2.59 2.6 5.2 5.2 2.53-2.65 5-5.3M4.5 20.7q7.5-.61 15.1 0"/></svg>Download<span class="vh"> for ARM64</span></a>
+        <p class="from"><svg class="hd" viewBox="0 0 24 24" aria-hidden="true"><path class="hf" transform="translate(2.3 2.3)" d="M4.4 9.6Q4.1 5.31 4.6 2.8q3.01 .16 4.7 2.6 2.41-.32 5.7 0 2.3-2.41 4.6-2.6 .81 2.43 .2 6.7c.55 1.23 .88 3.6 1 4.9-1.01 3.46-4.41 6.04-8.8 6.3s-8.2-2.3-8.7-6.3c.26-1.72 .26-3.52 1.1-4.8z"/><path d="M4.4 9.6Q4.1 5.31 4.6 2.8q3.01 .16 4.7 2.6 2.41-.32 5.7 0 2.3-2.41 4.6-2.6 .81 2.43 .2 6.7c.55 1.23 .88 3.6 1 4.9-1.01 3.46-4.41 6.04-8.8 6.3s-8.2-2.3-8.7-6.3c.26-1.72 .26-3.52 1.1-4.8zM8.6 12v1.1M15.5 12v1.1M9.4 15.1q1.1 2.1 2.7.3 1.5 1.8 2.7-.4"/></svg>Straight from GitHub</p>
       </div>
     </div>
     <div class="ghrow rv">
-      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>
+      <svg class="hd" viewBox="0 0 24 24" aria-hidden="true"><path class="hf" transform="translate(2.3 2.3)" d="M4.4 9.6Q4.1 5.31 4.6 2.8q3.01 .16 4.7 2.6 2.41-.32 5.7 0 2.3-2.41 4.6-2.6 .81 2.43 .2 6.7c.55 1.23 .88 3.6 1 4.9-1.01 3.46-4.41 6.04-8.8 6.3s-8.2-2.3-8.7-6.3c.26-1.72 .26-3.52 1.1-4.8z"/><path d="M4.4 9.6Q4.1 5.31 4.6 2.8q3.01 .16 4.7 2.6 2.41-.32 5.7 0 2.3-2.41 4.6-2.6 .81 2.43 .2 6.7c.55 1.23 .88 3.6 1 4.9-1.01 3.46-4.41 6.04-8.8 6.3s-8.2-2.3-8.7-6.3c.26-1.72 .26-3.52 1.1-4.8zM8.6 12v1.1M15.5 12v1.1M9.4 15.1q1.1 2.1 2.7.3 1.5 1.8 2.7-.4"/></svg>
       <div><b>DoodleOS is on GitHub</b><span>Every download, what’s new, and all the source code.</span></div>
       <a class="btn sun small" href="%%FILES%%" target="_blank" rel="noopener">All downloads</a>
       <a class="btn ghost small" href="%%SOURCE%%" target="_blank" rel="noopener">Source code</a>
     </div>
-    <div class="reqs rv">
-      <div><b>x86_64 or ARM64</b><span>A 64-bit computer that starts with UEFI</span></div>
-      <div><b>4 GB memory</b><span>8 GB or more for the AI to feel quick</span></div>
-      <div><b>32 GB disk</b><span>More if you want room for your files</span></div>
-      <div><b>Secure Boot</b><span>Can stay on for x86_64 PCs</span></div>
-    </div>
-    <div class="check rv">
-      <p><b>Check a download.</b> The result should match the SHA-256 above. Files are hosted on <a href="%%FILES%%" rel="noopener">%%FILES_AT%%</a>.</p>
+    <details class="check rv"><summary>Check your download</summary>
+      <p>Run one of these. The result should match the number for your version. Files are hosted on <a href="%%FILES%%" rel="noopener">%%FILES_AT%%</a>.</p>
+      <div class="sums">
+        <div class="sha"><div><small>x86_64, SHA-256</small><span id="sha-amd64">%%AMD64_SHA%%</span></div><button class="copy" data-copy="sha-amd64" aria-label="Copy the x86_64 checksum"><svg class="hd" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.2 9.1q5.93-.79 11.7 0 .41 5.88 0 11.8-6.19 .58-11.7 0-.3-5.64 0-11.8zM5.2 15.1q-1.96-.06-2-2.1-.01-4 .1-8.2 .15-1.83 2-1.8 4.14-.35 8 .1 1.83 .19 1.8 2"/></svg></button></div>
+        <div class="sha"><div><small>ARM64, SHA-256</small><span id="sha-arm64">%%ARM64_SHA%%</span></div><button class="copy" data-copy="sha-arm64" aria-label="Copy the ARM64 checksum"><svg class="hd" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.2 9.1q5.93-.79 11.7 0 .41 5.88 0 11.8-6.19 .58-11.7 0-.3-5.64 0-11.8zM5.2 15.1q-1.96-.06-2-2.1-.01-4 .1-8.2 .15-1.83 2-1.8 4.14-.35 8 .1 1.83 .19 1.8 2"/></svg></button></div>
+      </div>
       <ul>
         <li><span>Windows (PowerShell)</span><span class="chk-cmd"><code>Get-FileHash .\doodleos-%%RELEASE%%-amd64.iso</code><button type="button" class="chk-copy">Copy</button></span></li>
         <li><span>macOS</span><span class="chk-cmd"><code>shasum -a 256 doodleos-%%RELEASE%%-arm64.iso</code><button type="button" class="chk-copy">Copy</button></span></li>
         <li><span>Linux</span><span class="chk-cmd"><code>sha256sum doodleos-%%RELEASE%%-amd64.iso</code><button type="button" class="chk-copy">Copy</button></span></li>
       </ul>
-    </div>
-  </div>
-</section>
-
-<section id="shortcuts-demo" aria-labelledby="ks-h">
-  <div class="wrap">
-    <div class="head c rv">
-      <span class="eyebrow">Everyday Speed</span>
-      <h2 id="ks-h">Five shortcuts you’ll actually use.</h2>
-      <p class="lead">Click any shortcut to see how DoodleOS stays out of your way and lets you fly through your day.</p>
-    </div>
-    <div class="kstrip rv" id="kstrip">
-      <div class="klist" role="group" aria-label="DoodleOS keyboard shortcuts">
-        <button type="button" class="kbtn on" data-k="spot" aria-pressed="true"><b>Spotlight Search</b><span class="keys"><kbd>Super</kbd><kbd>Space</kbd></span></button>
-        <button type="button" class="kbtn" data-k="vision" aria-pressed="false"><b>Ask AI about your screen</b><span class="keys"><kbd>Super</kbd><kbd>Shift</kbd><kbd>A</kbd></span></button>
-        <button type="button" class="kbtn" data-k="clip" aria-pressed="false"><b>Clipboard History</b><span class="keys"><kbd>Super</kbd><kbd>V</kbd></span></button>
-        <button type="button" class="kbtn" data-k="print" aria-pressed="false"><b>Print on white paper</b><span class="keys"><kbd>Super</kbd><kbd>P</kbd></span></button>
-        <button type="button" class="kbtn" data-k="ctrl" aria-pressed="false"><b>Control Center</b><span class="keys"><kbd>Super</kbd><kbd>C</kbd></span></button>
-      </div>
-      <div class="kview" aria-live="polite">
-        <div class="kview-k" id="kv-keys"><kbd>Super</kbd><kbd>Space</kbd></div>
-        <div>
-          <h3 id="kv-title">Spotlight finds anything in one breath</h3>
-          <p id="kv-body">Open apps, search your files, do instant math or unit conversions, start a timer, or press Tab to ask your local AI—without touching the mouse.</p>
-        </div>
-        <div class="kview-tip" id="kv-tip"><strong>Tip:</strong> Ctrl + Space also works if your keyboard doesn’t have a Super key.</div>
-      </div>
-    </div>
-    <p class="center-link rv"><a href="/blog/keyboard-shortcuts.html">Read the full 10-shortcut guide →</a></p>
+    </details>
   </div>
 </section>
 
 <section id="compare-os" class="band" aria-labelledby="cmp-h">
   <div class="wrap">
     <div class="head c rv">
-      <span class="eyebrow">How it compares</span>
       <h2 id="cmp-h">Built for people, not accounts.</h2>
-      <p class="lead">An honest look at how DoodleOS stacks up against the operating systems you already know.</p>
     </div>
     <div class="cmp-wrap rv">
       <table class="cmp">
         <thead>
           <tr>
-            <th>What matters day to day</th>
+            <th><span class="skip-t">What matters</span></th>
             <th class="hl">DoodleOS %%VERSION%%</th>
             <th>Windows 11</th>
             <th>macOS</th>
@@ -488,77 +540,29 @@ powershell -ExecutionPolicy Bypass -File $env:TEMP\doodleos.ps1<button class="co
           </tr>
         </thead>
         <tbody>
-          <tr>
-            <td>No online account or telemetry required</td>
-            <td class="hl"><span class="cmp-y"><i class="cmp-dot y"></i>Yes, completely</span></td>
-            <td class="cmp-n"><span class="cmp-y"><i class="cmp-dot n"></i>Pushes Microsoft account</span></td>
-            <td class="cmp-m"><span class="cmp-y"><i class="cmp-dot m"></i>Optional Apple ID</span></td>
-            <td class="cmp-y"><i class="cmp-dot y"></i>Yes</td>
-          </tr>
-          <tr>
-            <td>Install without a USB stick</td>
-            <td class="hl"><span class="cmp-y"><i class="cmp-dot y"></i>From Windows &amp; Linux</span></td>
-            <td class="cmp-m"><span class="cmp-y"><i class="cmp-dot m"></i>Upgrade only</span></td>
-            <td class="cmp-n"><span class="cmp-y"><i class="cmp-dot n"></i>Mac hardware only</span></td>
-            <td class="cmp-n"><span class="cmp-y"><i class="cmp-dot n"></i>Needs USB stick</span></td>
-          </tr>
-          <tr>
-            <td>Kernel-level offline switch per app</td>
-            <td class="hl"><span class="cmp-y"><i class="cmp-dot y"></i>Built in (bwrap)</span></td>
-            <td class="cmp-n"><span class="cmp-y"><i class="cmp-dot n"></i>Firewall rules only</span></td>
-            <td class="cmp-n"><span class="cmp-y"><i class="cmp-dot n"></i>Needs 3rd-party tool</span></td>
-            <td class="cmp-m"><span class="cmp-y"><i class="cmp-dot m"></i>Flatpak only</span></td>
-          </tr>
-          <tr>
-            <td>Optional 100% on-device AI (Gemma 4)</td>
-            <td class="hl"><span class="cmp-y"><i class="cmp-dot y"></i>Built in, off by default</span></td>
-            <td class="cmp-n"><span class="cmp-y"><i class="cmp-dot n"></i>Cloud Copilot</span></td>
-            <td class="cmp-m"><span class="cmp-y"><i class="cmp-dot m"></i>Apple Silicon only</span></td>
-            <td class="cmp-n"><span class="cmp-y"><i class="cmp-dot n"></i>Manual setup</span></td>
-          </tr>
-          <tr>
-            <td>One-click undo for system updates</td>
-            <td class="hl"><span class="cmp-y"><i class="cmp-dot y"></i>Settings &amp; boot menu</span></td>
-            <td class="cmp-m"><span class="cmp-y"><i class="cmp-dot m"></i>10-day rollback</span></td>
-            <td class="cmp-n"><span class="cmp-y"><i class="cmp-dot n"></i>Needs Time Machine</span></td>
-            <td class="cmp-n"><span class="cmp-y"><i class="cmp-dot n"></i>Manual</span></td>
-          </tr>
-          <tr>
-            <td>Built-in antivirus &amp; encrypted quarantine</td>
-            <td class="hl"><span class="cmp-y"><i class="cmp-dot y"></i>ClamAV + heuristics</span></td>
-            <td class="cmp-y"><i class="cmp-dot y"></i>Defender</td>
-            <td class="cmp-m"><span class="cmp-y"><i class="cmp-dot m"></i>XProtect</span></td>
-            <td class="cmp-n"><span class="cmp-y"><i class="cmp-dot n"></i>Not included</span></td>
-          </tr>
-          <tr>
-            <td>Free &amp; readable source code</td>
-            <td class="hl"><span class="cmp-y"><i class="cmp-dot y"></i>Free on GitHub</span></td>
-            <td class="cmp-n"><span class="cmp-y"><i class="cmp-dot n"></i>Paid &amp; closed</span></td>
-            <td class="cmp-n"><span class="cmp-y"><i class="cmp-dot n"></i>Closed</span></td>
-            <td class="cmp-y"><i class="cmp-dot y"></i>Free &amp; open</td>
-          </tr>
+          <tr><td>Works without an account</td><td class="hl"><span class="cmp-y"><i class="cmp-dot y"></i>Yes</span></td><td class="cmp-n"><span class="cmp-y"><i class="cmp-dot n"></i>Pushes an account</span></td><td class="cmp-m"><span class="cmp-y"><i class="cmp-dot m"></i>Mostly</span></td><td class="cmp-g"><span class="cmp-y"><i class="cmp-dot y"></i>Yes</span></td></tr>
+          <tr><td>Installs without a USB stick</td><td class="hl"><span class="cmp-y"><i class="cmp-dot y"></i>From Windows or Linux</span></td><td class="cmp-m"><span class="cmp-y"><i class="cmp-dot m"></i>Upgrades only</span></td><td class="cmp-m"><span class="cmp-y"><i class="cmp-dot m"></i>On a Mac only</span></td><td class="cmp-n"><span class="cmp-y"><i class="cmp-dot n"></i>Needs one</span></td></tr>
+          <tr><td>AI on your own computer</td><td class="hl"><span class="cmp-y"><i class="cmp-dot y"></i>Built in, if you want it</span></td><td class="cmp-m"><span class="cmp-y"><i class="cmp-dot m"></i>Mostly online</span></td><td class="cmp-m"><span class="cmp-y"><i class="cmp-dot m"></i>On newer Macs</span></td><td class="cmp-n"><span class="cmp-y"><i class="cmp-dot n"></i>Set up by hand</span></td></tr>
+          <tr><td>Undo an update</td><td class="hl"><span class="cmp-y"><i class="cmp-dot y"></i>Two clicks</span></td><td class="cmp-m"><span class="cmp-y"><i class="cmp-dot m"></i>For 10 days</span></td><td class="cmp-n"><span class="cmp-y"><i class="cmp-dot n"></i>From a backup</span></td><td class="cmp-n"><span class="cmp-y"><i class="cmp-dot n"></i>By hand</span></td></tr>
+          <tr><td>Switch off internet for one app</td><td class="hl"><span class="cmp-y"><i class="cmp-dot y"></i>Built in</span></td><td class="cmp-m"><span class="cmp-y"><i class="cmp-dot m"></i>Firewall rules</span></td><td class="cmp-n"><span class="cmp-y"><i class="cmp-dot n"></i>With another app</span></td><td class="cmp-m"><span class="cmp-y"><i class="cmp-dot m"></i>Some apps</span></td></tr>
+          <tr><td>Virus protection</td><td class="hl"><span class="cmp-y"><i class="cmp-dot y"></i>Built in</span></td><td class="cmp-g"><span class="cmp-y"><i class="cmp-dot y"></i>Built in</span></td><td class="cmp-g"><span class="cmp-y"><i class="cmp-dot y"></i>Built in</span></td><td class="cmp-n"><span class="cmp-y"><i class="cmp-dot n"></i>Not included</span></td></tr>
         </tbody>
       </table>
     </div>
-    <p class="cmp-note rv">Want to check if your PC, Mac, or MrChromebox Chromebook is ready? <a href="/hardware">Take the 20-second hardware check →</a></p>
   </div>
 </section>
 
 <section id="faq" aria-labelledby="faq-h">
   <div class="wrap">
     <div class="head c rv">
-      <span class="eyebrow">Questions</span>
       <h2 id="faq-h">Good to know</h2>
     </div>
     <div class="faq">
       <details><summary>Is DoodleOS really free?</summary><p>Yes, for personal use. DoodleOS is built on Debian and other free software. There are no ads and no subscription, and you don’t need an online account to use it.</p></details>
       <details><summary>Will it work on my computer?</summary><p>Most PCs from the last ten years should work. The <a href="/hardware">hardware page</a> says what’s tested, what should work and what doesn’t. To be sure, try DoodleOS from a USB stick first.</p></details>
-      <details><summary>Can I check what it does?</summary><p>Yes. DoodleOS’s <a href="%%SOURCE%%" rel="noopener">source code</a> is online for anybody to read: the desktop, the installer, the antivirus, the sandbox and the scripts that build it. The one part that isn’t there is the server that gives apps a Doodle Signature. DoodleOS works without it and doesn’t contact it when you open an app.</p></details>
-      <details><summary>Can I change it and share my version?</summary><p>Yes, for free and for personal use. Give your version its own name and look, because DoodleOS’s name, logo and artwork aren’t included, and don’t use it commercially. The <a href="%%SOURCE%%/blob/main/LICENSE" rel="noopener">license</a> is short and in plain words. Apps you make with the SDK are yours, and you may sell them.</p></details>
+      <details><summary>Can I see the code?</summary><p>Yes. The <a href="%%SOURCE%%" rel="noopener">source code</a> is online for anybody to read, except the server that gives apps a Doodle Signature. You can change it too, for free and for personal use: the <a href="%%SOURCE%%/blob/main/LICENSE" rel="noopener">license</a> says how.</p></details>
       <details><summary>Can I keep Windows?</summary><p>Yes. Choose <i>Install alongside</i> in the installer, or answer yes when the Windows helper asks. A menu at each start then lets you pick DoodleOS or Windows. Installing alongside needs about 26 GB of free space; the Windows helper makes the room for you.</p></details>
-      <details><summary>Will my Windows programs run?</summary><p>Many will. DoodleOS asks before it runs a .exe, then runs it with Wine in the sandbox. Some programs won’t work, especially games with anti-cheat and programs that need their own drivers. For most things, the App Store has an app made for Linux.</p></details>
-      <details><summary>What is App Check?</summary><p>Before an app or program opens for the first time, DoodleOS checks its signature and files and scans it. Apps from the App Store, apps with a Doodle Signature and apps from verified developers open straight away. Anything else waits until you choose <i>Open Anyway</i> in Settings › Privacy &amp; Security, and asks again if the file changes. App Check works offline: DoodleOS never reports what you open.</p></details>
-      <details><summary>Do I have to use the AI?</summary><p>No. DoodleOS works fully without it. The AI stays off until you download a model in Settings › AI, and you can delete the model any time.</p></details>
+      <details><summary>Will my Windows programs run?</summary><p>Many will. A .exe runs with Wine in a sandbox, and asks when it needs something, like the internet or your Documents. Some programs won’t work, especially games with anti-cheat and programs that need their own drivers. For most things, the App Store has an app made for Linux.</p></details>
       <details><summary>How do updates work?</summary><p>DoodleOS gets updates for itself and for Debian automatically. Security fixes install by themselves, with a snapshot first. If an update causes trouble, choose <i>Undo last update</i> in Settings › Software Update, or press Esc while the computer starts and choose it in the menu. Your own files are never touched.</p></details>
       <details><summary>Does it run on a Mac?</summary><p>On Apple-silicon Macs (M1 and later), DoodleOS runs in a virtual machine: UTM is free, and you use the ARM64 version. Running it directly on Mac hardware isn’t ready yet. Intel Macs can start the x86_64 version from a USB stick.</p></details>
       <details><summary>What if I change my mind during install?</summary><p>Nothing on your disks is erased until you choose a disk and press Install. Before that, just restart and your computer starts as it did. If you used the Windows helper, you can give its 4.5 GB back in Disk Management.</p></details>
@@ -566,52 +570,11 @@ powershell -ExecutionPolicy Bypass -File $env:TEMP\doodleos.ps1<button class="co
   </div>
 </section>
 
-<section id="journal" aria-labelledby="jr-h">
-  <div class="wrap">
-    <div class="head c rv">
-      <span class="eyebrow">DoodleOS Journal</span>
-      <h2 id="jr-h">Stories, guides &amp; deep dives.</h2>
-      <p class="lead">Plain-English walkthroughs for everyday computer users, alongside architecture essays for developers.</p>
-    </div>
-    <div class="jgrid rv">
-      <a class="jcard" href="/blog/switching-without-usb.html">
-        <span class="jtag">Getting Started</span>
-        <h3>Switching from Windows or macOS Without a USB Stick</h3>
-        <p>How DoodleOS installs straight from your current desktop—no flashing tools, no BIOS guesswork, and clear choices for keeping your files.</p>
-        <div class="jmeta"><span>8 min read</span><span>Read →</span></div>
-      </a>
-      <a class="jcard" href="/blog/staying-safe.html">
-        <span class="jtag">Privacy &amp; Safety</span>
-        <h3>How DoodleOS Keeps You Safe Without Slowing Down Your PC</h3>
-        <p>Sandboxes, Doodle Antivirus, App Check, and encrypted quarantine—how trouble gets stopped before it starts.</p>
-        <div class="jmeta"><span>8 min read</span><span>Read →</span></div>
-      </a>
-      <a class="jcard dev" href="/blog/capability-sandbox.html">
-        <span class="jtag">Developers · Security</span>
-        <h3>Inside DoodleOS’s Capability Sandbox (bwrap + doodled)</h3>
-        <p>How WebKit bubblewrap, kernel network namespaces, and doodled’s Unix socket permission gate isolate untrusted code.</p>
-        <div class="jmeta"><span>9 min read</span><span>Read →</span></div>
-      </a>
-    </div>
-    <div class="cta mt"><a class="btn ghost" href="/blog/">Explore all 15 articles →</a></div>
-  </div>
-</section>
-
-<section id="news" class="band" aria-labelledby="news-h">
-  <div class="wrap">
-    <div class="head c rv"><span class="eyebrow">Changelog</span><h2 id="news-h">What’s new</h2></div>
-    <div class="news rv">
-<!--news-->
-    </div>
-    <div class="cta mt"><a class="btn ghost" href="/docs/changelog">See every change</a></div>
-  </div>
-</section>
-
 <div class="final rv">
   <div class="final-rays" aria-hidden="true"></div>
   <img src="img/logo.svg" alt="" width="76" height="76">
   <h2>Ready for a brighter computer?</h2>
-  <p class="lead">Try it from a USB stick, or install it straight from Windows or Linux in about ten minutes.</p>
+  <p class="lead">Free, and ready in about ten minutes.</p>
   <div class="cta">
     <a class="btn sun" href="#download">Download DoodleOS</a>
     <a class="btn ghost" href="%%DEV%%/learn" target="_blank" rel="noopener">Make your first app</a>
@@ -626,13 +589,15 @@ powershell -ExecutionPolicy Bypass -File $env:TEMP\doodleos.ps1<button class="co
       <a class="brand" href="#main"><img src="img/logo.svg" alt="" width="30" height="30">DoodleOS</a>
       <p class="about">A friendly, free operating system built on Debian 13.</p>
     </div>
-    <div><h4>Get it</h4><ul><li><a href="#download">Download</a></li><li><a href="#install">Install guide</a></li><li><a href="/hardware">Will it work on my computer?</a></li><li><a href="/docs/changelog">What’s new</a></li><li><a href="%%FILES%%" target="_blank" rel="noopener">All downloads on GitHub</a></li></ul></div>
-    <div><h4>Learn</h4><ul><li><a href="/docs/">Documentation</a></li><li><a href="/blog/">Blog</a></li><li><a href="#security">Security</a></li><li><a href="#appcheck">App Check</a></li><li><a href="%%DEV%%/learn" target="_blank" rel="noopener">Learn to code</a></li><li><a href="%%DEV%%/">Developers</a></li><li><a href="%%SOURCE%%" target="_blank" rel="noopener">Source code on GitHub</a></li><li><a href="%%SOURCE%%/blob/main/LICENSE" rel="noopener">License</a></li><li><a href="/docs/links">All websites</a></li><li><a href="#faq">Questions</a></li></ul></div>
+    <div><h4>Get it</h4><ul><li><a href="#download">Download</a></li><li><a href="#install">Install guide</a></li><li><a href="/hardware">Will it work on my computer?</a></li><li><a href="/docs/changelog">What’s new</a></li><li><a href="/help">Help and known issues</a></li><li><a href="%%FILES%%" target="_blank" rel="noopener">All downloads on GitHub</a></li></ul></div>
+    <div><h4>Learn</h4><ul><li><a href="/academy/">Academy: 20 short video lessons</a></li><li><a href="/docs/">Documentation</a></li><li><a href="/blog/">Blog</a></li><li><a href="#security">Security</a></li><li><a href="#appcheck">App Check</a></li><li><a href="%%DEV%%/learn" target="_blank" rel="noopener">Learn to code</a></li><li><a href="%%DEV%%/">Developers</a></li><li><a href="%%SOURCE%%" target="_blank" rel="noopener">Source code on GitHub</a></li><li><a href="%%SOURCE%%/blob/main/LICENSE" rel="noopener">License</a></li><li><a href="/docs/links">All websites</a></li><li><a href="#faq">Questions</a></li><li><a href="/press">Press &amp; creator kit</a></li></ul></div>
     <p class="legal">© 2026 DoodleOS. DoodleOS is built on Debian but isn’t affiliated with or endorsed by the Debian project; Debian is a registered trademark of Software in the Public Interest, Inc. Gemma is a trademark of Google LLC. Windows is a trademark of Microsoft Corporation. Fonts: Inter and Outfit, under the SIL Open Font License (<a href="fonts/OFL-Inter.txt">Inter</a>, <a href="fonts/OFL-Outfit.txt">Outfit</a>).</p>
   </div>
 </footer>
 
 <script src="main.js" defer></script>
+<script src="js/doodle.js" defer></script>
+<script src="js/soon.js" defer></script>
 <script src="js/demo.js" defer></script>
 <script src="js/viruses.js" defer></script>
 <script src="js/appcheck.js" defer></script>

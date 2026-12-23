@@ -12,10 +12,10 @@ from pathlib import Path
 
 import cairo
 
-BG = (0x1F / 255, 0x1C / 255, 0x0E / 255)       # deep ink; firmware screens are black, so this blends in
+BG = (0xF2 / 255, 0xF1 / 255, 0xE6 / 255)       # light, like the desktop and the login screen
 YELLOW = (0xF5 / 255, 0xE6 / 255, 0x36 / 255)
 INK = (0x40 / 255, 0x3A / 255, 0x1B / 255)
-PAPER = (0xF2 / 255, 0xF1 / 255, 0xE6 / 255)
+MARKER = (0xE8 / 255, 0xD5 / 255, 0x14 / 255)   # the yellow for thin lines, which the real one is too pale for here
 
 def rounded(cr, x, y, w, h, r):
     cr.new_sub_path()
@@ -50,7 +50,7 @@ def logo(path, W=320, H=190, S=96, name_size=40):
     cr.set_font_size(name_size)
     ext = cr.text_extents("DoodleOS")
     cr.move_to((W - ext.x_advance) / 2, S + name_size * 1.6)
-    cr.set_source_rgb(*PAPER)
+    cr.set_source_rgb(*INK)
     cr.show_text("DoodleOS")
     surf.write_to_png(str(path))
 
@@ -60,14 +60,14 @@ def password_box(out, W=340, H=40, cap=40):
     box = cairo.ImageSurface(cairo.FORMAT_ARGB32, W, H)
     cr = cairo.Context(box)
     rounded(cr, 1, 1, W - 2, H - 2, (H - 2) / 2)
-    cr.set_source_rgb(0x2D / 255, 0x29 / 255, 0x16 / 255)
+    cr.set_source_rgb(1, 1, 1)
     cr.fill_preserve()
-    cr.set_source_rgba(*YELLOW, .7)
+    cr.set_source_rgba(*INK, .35)
     cr.set_line_width(1.5)
     cr.stroke()
     # lock: body and shackle
     cx, cy = cap / 2 + 3, H / 2
-    cr.set_source_rgb(*YELLOW)
+    cr.set_source_rgb(*INK)
     rounded(cr, cx - 7, cy - 2, 14, 11, 2.5)
     cr.fill()
     cr.set_line_width(2.2)
@@ -85,7 +85,7 @@ def password_box(out, W=340, H=40, cap=40):
     dot = cairo.ImageSurface(cairo.FORMAT_ARGB32, 12, 12)
     dc = cairo.Context(dot)
     dc.arc(6, 6, 4, 0, 2 * math.pi)
-    dc.set_source_rgb(*PAPER)
+    dc.set_source_rgb(*INK)
     dc.fill()
     dot.write_to_png(str(out / "bullet.png"))
 
@@ -231,11 +231,11 @@ def doodle_frame(t, frame, loop_t=None):
         cr.restore()
     if pa > 0:
         hx, hy = polyline(cr, sq, pa)
-        cr.set_source_rgb(*YELLOW)
+        cr.set_source_rgb(*(i + (y - i) * fill for i, y in zip(INK, YELLOW)))    # drawn with a pen; the marker covers it
         cr.set_line_width(4)
         cr.stroke()
         if pa < 1:
-            heads.append((hx, hy, PAPER))
+            heads.append((hx, hy, INK))
 
     pc = smooth(seg(t, 1.25, 1.75))
     if pc > 0:
@@ -278,7 +278,7 @@ def doodle_frame(t, frame, loop_t=None):
                 d0, d1 = 6 + 16 * e, 6 + 16 * e + 11 * (1 - e) + 2
                 cr.move_to(cx + math.cos(a) * d0, cy + math.sin(a) * d0)
                 cr.line_to(cx + math.cos(a) * d1, cy + math.sin(a) * d1)
-                cr.set_source_rgba(*YELLOW, 1 - e * e)
+                cr.set_source_rgba(*MARKER, 1 - e * e)
                 cr.set_line_width(3.2)
                 cr.stroke()
     cr.restore()
@@ -295,29 +295,29 @@ def doodle_frame(t, frame, loop_t=None):
         cr.rectangle(0, 0, tx + ext.x_bearing + (ext.width + 4) * pn, FH)
         cr.clip()
         cr.move_to(tx, NAME_Y + rise)
-        cr.set_source_rgb(*PAPER)
+        cr.set_source_rgb(*INK)
         cr.show_text("DoodleOS")
         cr.restore()
         if pn < 1:
-            heads.append((tx + ext.x_bearing + ext.width * pn, NAME_Y - 11 + rise, PAPER))
+            heads.append((tx + ext.x_bearing + ext.width * pn, NAME_Y - 11 + rise, INK))
         pu = smooth(seg(t, 2.95, 3.45))
         if pu > 0:
             u0, u1, uy = tx + ext.width * 0.18, tx + ext.width * 0.82, NAME_Y + 13
             w = wobble(seed + 3, 40, 0.6)
             pts = [(u0 + (u1 - u0) * i / 39, uy + 2.6 * math.sin(i / 39 * 5 * math.pi) + w[i]) for i in range(40)]
             hx, hy = polyline(cr, pts, pu)
-            cr.set_source_rgb(*YELLOW)
-            cr.set_line_width(3.2)
+            cr.set_source_rgb(*MARKER)
+            cr.set_line_width(3.6)
             cr.stroke()
             if pu < 1:
-                heads.append((hx, hy, PAPER))
+                heads.append((hx, hy, INK))
 
     for hx, hy, col in heads:
         pen(cr, hx, hy, col)
     return surf
 
 def doodle(out):
-    """Writes the frames; returns (number of drawing frames, number of loop frames)."""
+    """Writes the frames; returns (number of intro frames, number of loop frames)."""
     n_intro, n_loop = round(INTRO_S * FPS), round(LOOP_S * FPS)
     for f in range(n_intro):
         doodle_frame(f / FPS, f).write_to_png(str(out / f"d-{f + 1}.png"))
@@ -375,8 +375,8 @@ fun dialog_setup() {
   global.hint = Sprite();
   global.MAXB = Math.Int((global.entry_img.GetWidth() - 24) / 16);
   for (i = 0; i < global.MAXB; i++) global.dots[i] = Sprite(global.bullet_img);
-  global.label.SetImage(Image.Text("Enter your password to start", 0.95, 0.945, 0.9, 1, "Inter 13"));
-  global.hint.SetImage(Image.Text("That wasn't right. Try again.", 0.96, 0.9, 0.21, 1, "Inter 12"));
+  global.label.SetImage(Image.Text("Enter your password to start", 0.25, 0.227, 0.106, 1, "Inter 13"));
+  global.hint.SetImage(Image.Text("That wasn't right. Try again.", 0.72, 0.16, 0.1, 1, "Inter 12"));
   global.ready = 1;
   place(0);
 }
@@ -437,7 +437,7 @@ Plymouth.SetDisplayNormalFunction(normal);
 # ---- updates ----
 global.update = Sprite();
 fun update_progress(p) {
-  global.update.SetImage(Image.Text("Installing updates, " + Math.Int(p) + "%. Keep the computer on.", 0.95, 0.945, 0.9, 1, "Inter 13"));
+  global.update.SetImage(Image.Text("Installing updates, " + Math.Int(p) + "%. Keep the computer on.", 0.25, 0.227, 0.106, 1, "Inter 13"));
   global.update.SetPosition(Math.Int(global.CX - global.update.GetImage().GetWidth() / 2), Math.Int(global.DY), 10);
 }
 Plymouth.SetSystemUpdateFunction(update_progress);
@@ -524,10 +524,22 @@ def grub_font(out, style, size):
                         "-o", str(dst), str(src)], capture_output=True)
     return pf2_name(dst) if r.returncode == 0 and dst.exists() else None
 
+def grub_splash(path, W=1440, H=900):
+    """Full-screen light paper splash with the DoodleOS logo at 42% height (matching Plymouth) for silent GRUB handoff."""
+    surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, W, H)
+    cr = cairo.Context(surf)
+    cr.set_source_rgb(*BG)
+    cr.paint()
+    mark = doodle_frame(INTRO_S + 1, 0, loop_t=0.0)
+    cr.set_source_surface(mark, round(W / 2 - FW / 2), round(H * 0.42 - FH / 2))
+    cr.paint()
+    surf.write_to_png(str(path))
+
 def grub(out):
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     logo(out / "logo.png", W=240, H=150, S=72, name_size=30)
+    grub_splash(out / "splash.png")
     pill(out)
     menu = grub_font(out, "Medium", 18) or "Unifont Regular 16"
     small = grub_font(out, "Regular", 14) or "Unifont Regular 16"
@@ -536,7 +548,7 @@ def grub(out):
 desktop-color: "{hexc(BG)}"
 title-text: ""
 message-font: "{small}"
-message-color: "#CFCCBC"
+message-color: "#403A1B"
 terminal-font: "Unifont Regular 16"
 
 + image {{
@@ -554,8 +566,8 @@ terminal-font: "Unifont Regular 16"
     height = 270
     item_font = "{menu}"
     selected_item_font = "{menu}"
-    item_color = "#CFCCBC"
-    selected_item_color = "{hexc(BG)}"
+    item_color = "#5E573A"
+    selected_item_color = "{hexc(INK)}"
     item_height = 24
     item_padding = 12
     item_spacing = 18
@@ -574,7 +586,7 @@ terminal-font: "Unifont Regular 16"
     height = 20
     align = "center"
     font = "{small}"
-    color = "#8C8770"
+    color = "#6B6650"
     text = "Starting in %d seconds"
 }}
 

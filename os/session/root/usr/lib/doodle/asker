@@ -1,0 +1,75 @@
+#!/usr/bin/python3 -I
+"""Answers polkit when something needs a permission: it opens DoodleOS's own question (/usr/lib/doodle/ask), one at a time.
+
+This part is always there, so it's small. The question itself is a program of its own that starts when it's needed."""
+import json
+import os
+import subprocess
+import sys
+import threading
+
+import gi
+gi.require_version("Gio", "2.0")
+gi.require_version("Polkit", "1.0")
+from gi.repository import Gio, GLib, Polkit  # noqa: E402
+
+PATH, AUTH, ASK = "/org/doodleos/Asker", "org.freedesktop.PolicyKit1", os.environ.get("DOODLE_ASK", "/usr/lib/doodle/ask")
+XML = """<node><interface name="org.freedesktop.PolicyKit1.AuthenticationAgent">
+<method name="BeginAuthentication"><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="a{ss}" direction="in"/><arg type="s" direction="in"/><arg type="a(sa{sv})" direction="in"/></method>
+<method name="CancelAuthentication"><arg type="s" direction="in"/></method></interface></node>"""
+loop, bus, turn = GLib.MainLoop(), Gio.bus_get_sync(Gio.BusType.SYSTEM, None), threading.Lock()
+open_, gone = {}, set()                                          # cookie -> the question on the screen; cookies that were called off
+
+def owner():
+    return bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetNameOwner", GLib.Variant("(s)", (AUTH,)), None, 0, 5000, None).unpack()[0]
+
+def ask(args, inv):
+    action, message, icon, details, cookie, ids = args
+    q = {"action": action, "message": message, "icon": icon, "details": details, "cookie": cookie,
+         "who": [i[1]["uid"] for i in ids if i[0] == "unix-user" and "uid" in i[1]]}
+    with turn:                                                   # the next question waits for this one
+        ok = False
+        if cookie not in gone:
+            try:
+                p = open_[cookie] = subprocess.Popen([ASK], stdin=subprocess.PIPE, text=True)
+                p.stdin.write(json.dumps(q) + "\n")
+                p.stdin.close()
+                ok = p.wait() == 0
+            except OSError as e:
+                print(f"asker: {e}", file=sys.stderr, flush=True)
+            open_.pop(cookie, None)
+        gone.discard(cookie)
+    GLib.idle_add(lambda: (inv.return_value(None) if ok else inv.return_dbus_error(AUTH + ".Error.Cancelled", "Cancelled")) and False)
+
+def called(_c, sender, _p, _i, method, params, inv):
+    if sender != owner():                                        # only polkit itself may ask
+        return inv.return_dbus_error("org.freedesktop.DBus.Error.AccessDenied", "Only polkit can do that")
+    a = params.unpack()
+    if method == "BeginAuthentication":
+        threading.Thread(target=ask, args=(a, inv), daemon=True).start()
+    else:
+        p = open_.get(a[0])
+        p.terminate() if p else gone.add(a[0])
+        inv.return_value(None)
+
+def register(*_a):
+    s = Polkit.UnixSession.new_for_process_sync(os.getpid(), None)
+    sid = os.environ.get("XDG_SESSION_ID") or (s and s.get_session_id())
+    if not sid:
+        sys.exit("asker: no session")
+    bus.call_sync(AUTH, "/org/freedesktop/PolicyKit1/Authority", AUTH + ".Authority", "RegisterAuthenticationAgent",
+                  GLib.Variant("((sa{sv})ss)", (("unix-session", {"session-id": GLib.Variant("s", sid)}), os.environ.get("LANG", "C"), PATH)), None, 0, 10000, None)
+    print("asker: ready", flush=True)
+
+bus.register_object(PATH, Gio.DBusNodeInfo.new_for_xml(XML).interfaces[0], called, None, None)
+first = [True]
+def came(*_a):                                                   # polkit was updated and started again: it doesn't know us any more
+    if first[0]:
+        first[0] = False
+        return register()
+    try:
+        register()
+    except GLib.Error:
+        sys.exit(1)
+Gio.bus_watch_name_on_connection(bus, AUTH, Gio.BusNameWatcherFlags.AUTO_START, came, None)
+loop.run()

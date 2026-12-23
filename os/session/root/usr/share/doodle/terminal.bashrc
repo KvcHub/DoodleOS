@@ -20,6 +20,6 @@ __doodle_ask() {
 }
 bind -m emacs-standard -x '"\e\C-m": __doodle_ask' 2>/dev/null
 if [ -z "$DOODLE_TERMINAL_HINT" ] && [ ! -e ~/.local/state/doodle/terminal-hint ]; then
-  printf '\e[33mNew here?\e[0m Say it in plain words:  \e[1mask which files here are the biggest\e[0m\nOr type the words and press Alt + Enter. Nothing runs until you press Enter.\n\n'
+  printf '\e[33mNew here?\e[0m Say it in plain words:  \e[1mask which files here are the biggest\e[0m\nOr type the words and press Alt + Enter. Nothing runs until you press Enter.\nCopy: just select the text. Paste: Ctrl + V. Stop a command: Ctrl + C.\n\n'
   mkdir -p ~/.local/state/doodle && : > ~/.local/state/doodle/terminal-hint
 fi

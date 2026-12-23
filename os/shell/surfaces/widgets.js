@@ -99,7 +99,7 @@ function wire() {
     const rm = e.target.closest('.rm'), set = e.target.closest('[data-set]'), ph = e.target.closest('[data-phone]');
     if (rm) { const id = +rm.parentElement.dataset.id; if (W.notes[id] && !confirmNote(rm)) return; api('widgets', { action: 'remove', id }).catch(() => {}); }
     if (set) api('act', { act: { type: 'settings', pane: set.dataset.set } });
-    if (ph) api('phone/' + ph.dataset.phone, {}).catch(() => {});
+    if (ph) api('sys/phone', { action: ph.dataset.phone }).catch(() => {});
   });
 }
 // A note with words in it asks once: the first click turns the X into "Delete?".

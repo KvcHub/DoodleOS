@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SwitchToDoodleOS: bring your things to DoodleOS</title>
+<meta name="description" content="SwitchToDoodleOS copies your files, pictures, music, fonts and bookmarks from a Windows PC, a Mac or a Linux computer to your new DoodleOS computer. Free.">
+<meta name="theme-color" content="#F2F1E6">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="canonical" href="%%SWITCH%%/">
+<meta property="og:title" content="SwitchToDoodleOS">
+<meta property="og:description" content="Bring your files, pictures, music and bookmarks from Windows, a Mac or Linux to DoodleOS.">
+<meta property="og:image" content="%%SWITCH%%/icon.png">
+<link rel="preload" href="fonts/Outfit.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script src="switch.js" defer></script>
+<script src="doodle.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="festive-bar" role="region" aria-label="Holiday greeting"><span class="festive-bar-in"><span class="festive-pill"><svg class="hd xmas" viewBox="0 0 24 24" aria-hidden="true"><path class="hf" transform="translate(2.6 1.7)" d="M12.1 2.7q2.42 3.65 4.7 5.8-1.13 .25-2.4 .4 2.36 2.15 4.3 4.5-1.18 .74-2.7 .5 1.39 2.24 4.3 3.9-8.18 .43-16.5 .1 2.88-2.04 4.4-4.1-1.37 .03-2.7-.4 2.7-1.6 4.3-4.6-1.41 .08-2.4-.4 3.16-2.12 4.7-5.7z"/><path d="M12.1 2.7q2.42 3.65 4.7 5.8-1.13 .25-2.4 .4 2.36 2.15 4.3 4.5-1.18 .74-2.7 .5 1.39 2.24 4.3 3.9-8.18 .43-16.5 .1 2.88-2.04 4.4-4.1-1.37 .03-2.7-.4 2.7-1.6 4.3-4.6-1.41 .08-2.4-.4 3.16-2.12 4.7-5.7zM10.9 18.3q.29 1.77-.1 3.1 1.09 .12 2.5 0-.05-1.78 0-3.2"/></svg> Happy Holidays</span><span>Warm winter wishes from DoodleOS</span></span></div>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="%%SITE%%/"><img src="logo.svg" alt="" width="28" height="28">DoodleOS</a>
+    <!--sites--><nav class="sites" aria-label="All DoodleOS websites"><a href="https://doodleos-switch.kvchub.com/" aria-current="true"><svg class="dood" viewBox="0 0 150 130" aria-hidden="true"><path class="f" d="M66 40q36-4 72 0 4 24 0 46-36 4-72 0-4-22 0-46z"/><path class="o" d="M58 32q36-4 72 0 4 24 0 46-36 4-72 0-4-22 0-46zM48 94q46-5 92 0M80 50v.1M108 50v.1M83 61q11 9 22 0M6 58q18-4 34 0M29 46l12 12-11 12"/></svg><span>Switch</span></a><a href="https://doodleos-academy.kvchub.com/"><svg class="dood" viewBox="0 0 150 130" aria-hidden="true"><path class="f" d="M28 30q50-7 100 0 5 38-1 78-50 7-98 0-6-40-1-78z"/><path class="o" d="M20 22q50-7 100 0 5 38-1 78-50 7-98 0-6-40-1-78zM59 43q-2 18 0 36 16-7 31-18-14-11-31-18z"/></svg><span>Academy</span></a><a href="https://doodleos-cloud.kvchub.com/"><svg class="dood" viewBox="0 0 150 130" aria-hidden="true"><path class="f" d="M50 42c1-15 12-23 28-22 15 1 24 11 23 25-1 15-11 24-26 23-15-1-25-11-25-26z"/><path class="o" d="M42 36c1-15 12-23 28-22 15 1 24 11 23 25-1 15-11 24-26 23-15-1-25-11-25-26zM60 34v.1M76 34v.1M60 44q8 7 16 0M20 112c4-24 22-34 48-34s44 10 48 34"/></svg><span>Account</span></a><a href="https://doodleos-drop.kvchub.com/"><svg class="dood" viewBox="0 0 150 130" aria-hidden="true"><path class="f" d="M26 62L132 20 100 104 72 77z"/><path class="o" d="M19 56Q72 38 128 13 114 58 95 96 80 84 64 70 42 65 19 56zM64 70Q96 44 128 13M64 70l3 28 11-17"/></svg><span>Drop</span></a><a href="https://doodleos-phone.kvchub.com/"><svg class="dood" viewBox="0 0 150 130" aria-hidden="true"><path class="f" d="M56 20q28-4 54 0 5 48 0 96-27 4-54 0-5-48 0-96z"/><path class="o" d="M48 13q28-4 54 0 5 48 0 96-27 4-54 0-5-48 0-96zM68 23h13M75 78C61 69 57 57 66 54c6-1 9 4 9 8 1-4 4-9 10-7 9 3 4 15-10 23z"/></svg><span>Phone</span></a><a href="https://doodleos-guides.kvchub.com/"><svg class="dood" viewBox="0 0 150 130" aria-hidden="true"><path class="f" d="M82 38Q56 22 26 30 23 70 26 106 58 98 82 114 108 98 138 106 141 68 138 30 108 22 82 38z"/><path class="o" d="M74 30Q48 14 18 22 15 62 18 98 50 90 74 106 100 90 130 98 133 60 130 22 100 14 74 30zM74 30Q76 68 74 106M33 42q14-1 26 5M33 61q14-1 26 5M90 47q13-6 26-5M90 66q13-6 26-5"/></svg><span>Guides</span></a><a href="https://doodleos-blog.kvchub.com/"><svg class="dood" viewBox="0 0 150 130" aria-hidden="true"><path class="f" d="M36 22q32-4 64 0 3 48 0 98-32 4-64 0-4-50 0-98z"/><path class="o" d="M28 14q32-4 64 0 3 48 0 98-32 4-64 0-4-50 0-98zM43 36q17-2 34 0M43 54q14-2 26 0M43 72q8-1 15 0M128 34L88 88l-7 20 19-11 41-53q-5-8-13-10z"/></svg><span>Blog</span></a><a href="https://doodleos-dev.kvchub.com/"><svg class="dood" viewBox="0 0 150 130" aria-hidden="true"><path class="f" d="M28 30q50-7 100 0 5 38-1 78-50 7-98 0-6-40-1-78z"/><path class="o" d="M20 22q50-7 100 0 5 38-1 78-50 7-98 0-6-40-1-78zM19 41q50-5 102 0M53 57L38 70l15 13M87 57l15 13-15 13M77 54L63 87"/></svg><span>Developers</span></a><a href="https://doodleos-help.kvchub.com/"><svg class="dood" viewBox="0 0 150 130" aria-hidden="true"><path class="f" d="M28 28q50-9 100 0 9 32 1 64-24 7-54 5l-28 22 2-24q-13-1-20-5-9-32-1-62z"/><path class="o" d="M20 20q50-9 100 0 9 32 1 64-24 7-54 5l-28 22 2-24q-13-1-20-5-9-32-1-62zM57 41c0-14 27-15 28 0 1 11-14 11-14 22M71 75v.1"/></svg><span>Help</span></a></nav><!--/sites-->
+      </div>
+</header>
+
+<main id="main">
+<section class="hero wrap">
+  <span class="eyebrow">SwitchToDoodleOS</span>
+  <h1>Bring <span data-dd="under" data-wait="700">everything</span> with&nbsp;you.</h1>
+  <p class="lead">Your files, pictures, music, fonts and bookmarks move to DoodleOS over Wi-Fi, a cable or a USB drive. It’s free.</p>
+  <div class="get" id="get">
+    <a class="btn sun" data-os="win" href="dl/SwitchToDoodleOS.exe" download>Download for Windows <small>%%SIZE_EXE%%</small></a>
+    <a class="btn sun" data-os="mac" href="dl/SwitchToDoodleOS-mac.zip" download>Download for Mac <small>%%SIZE_MAC%%</small></a>
+    <a class="btn sun" data-os="linux" href="dl/SwitchToDoodleOS-linux.tar.gz" download>Download for Linux <small>%%SIZE_LINUX%%</small></a>
+  </div>
+  <p class="fine">For Windows 10 and 11, macOS 12 and newer, and Linux.</p>
+  <svg class="dood move" viewBox="30 0 860 250" role="img" aria-label="A drawing: a sleepy old computer sends its pictures, music and folders to a happy new one.">
+    <path class="f" d="M62 84q82-9 162-2 7 62 1 126-82 9-162 2-8-64-1-126z"/>
+    <path class="o" d="M50 72q82-9 162-2 7 62 1 126-82 9-162 2-8-64-1-126z"/><path class="w" d="M72 92q60-6 118 0 4 42 0 80-60 6-118 0-4-40 0-80z"/><path class="o" d="M72 92q60-6 118 0 4 42 0 80-60 6-118 0-4-40 0-80zM101 124h15M146 124h15M118 149q13-6 26 0M106 200l-5 24M156 200l6 24M76 228q55-7 112 0"/>
+    <path class="o" d="M226 52h17l-17 19h17M256 24h12l-12 14h12"/>
+    <path class="o" stroke-dasharray="1 13" d="M250 150C330 188 392 190 452 182S574 150 630 142"/><path class="o" d="M612 126l22 15-18 20"/>
+    <g class="go"><path class="f" d="M306 74l58-6 5 50-58 6z"/><path class="o" d="M298 66l58-6 5 50-58 6zM304 106l15-19 11 10 9-8 16 16M342 74v.1"/></g>
+    <g class="go b"><path class="f" d="M420 116a11 9 0 1 0 22 0 11 9 0 1 0-22 0zM456 107a11 9 0 1 0 22 0 11 9 0 1 0-22 0z"/><path class="o" d="M414 109a11 9 0 1 0 22 0 11 9 0 1 0-22 0zM450 100a11 9 0 1 0 22 0 11 9 0 1 0-22 0zM436 109V62l36-8v46M436 76l36-8"/></g>
+    <g class="go c"><path class="f" d="M534 62l22-2 7 9 38-3 4 45-68 5z"/><path class="o" d="M526 53l22-2 7 9 38-3 4 45-68 5zM528 72l66-5"/></g>
+    <path class="f" d="M682 74q90-9 176 0 6 56 0 116-88 7-176 0-7-58 0-116z"/>
+    <path class="w" d="M670 62q90-9 176 0 6 56 0 116-88 7-176 0-7-58 0-116z"/><path class="o" d="M670 62q90-9 176 0 6 56 0 116-88 7-176 0-7-58 0-116zM640 204q118-9 236 0l-11 20q-107 8-214 0zM729 106v.1M788 106v.1M733 130q26 24 52 0M758 36V18M708 42l-9-16M808 42l9-16"/>
+  </svg>
+</section>
+
+<section id="how" class="wrap">
+  <h2>Three steps. That’s it.</h2>
+  <ol class="tiles">
+    <li class="t step"><h3>On DoodleOS</h3><p>Open <b>Bring Your Things</b>. It’s in setup, and in Launchpad any time after.</p></li>
+    <li class="t step"><h3>On the old computer</h3><p>Open SwitchToDoodleOS. It finds your new computer on the same Wi-Fi or cable.</p></li>
+    <li class="t step sun"><h3>Choose and copy</h3><p>Pick what comes along. If the connection breaks, it goes on where it stopped.</p></li>
+    <li class="t half"><h3>Same computer? Use a USB drive.</h3><p>Copy your things onto it first. After installing DoodleOS, open Bring Your Things and plug it in.</p><div class="art"><svg class="dood" aria-hidden="true" viewBox="0 0 190 110"><path class="f" d="M44 40q42-5 84 0 4 26 0 50-42 5-84 0-4-24 0-50z"/><path class="o" d="M34 30q42-5 84 0 4 26 0 50-42 5-84 0-4-24 0-50zM120 40q16-2 32 0 2 15 0 31-16 2-32 0M136 50v.1M136 61v.1M62 48v.1M88 48v.1M66 60q9 8 18 0"/></svg></div></li>
+    <li class="t half"><h3>Your apps come too.</h3><p>DoodleOS sees which apps you used and offers to install them.</p><div class="art"><svg class="dood" aria-hidden="true" viewBox="0 0 190 110"><path class="f" d="M30 34q18-3 36 0 3 18 0 36-18 3-36 0-3-18 0-36zM88 34q18-3 36 0 3 18 0 36-18 3-36 0-3-18 0-36z"/><path class="o" d="M22 26q18-3 36 0 3 18 0 36-18 3-36 0-3-18 0-36zM80 26q18-3 36 0 3 18 0 36-18 3-36 0-3-18 0-36zM30 46l8 8 14-18M88 46l8 8 14-18"/><path class="o" stroke-dasharray="7 9" d="M138 26q18-3 36 0 3 18 0 36-18 3-36 0-3-18 0-36z"/><path class="o" d="M156 35v18M147 44h18"/></svg></div></li>
+  </ol>
+</section>
+
+<section class="wrap">
+  <h2>It only reads.</h2>
+  <p class="lead">Nothing changes on your old computer. Your things go straight to your DoodleOS computer and nowhere else. No account, no cloud. You can <a href="%%REPO%%/tree/main/os/switch">read its code</a>.</p>
+</section>
+
+<section id="open" class="wrap">
+  <h2>Opening it the first&nbsp;time.</h2>
+  <p class="lead">Your computer asks once if you trust it, because the app isn’t signed with a paid certificate.</p>
+  <div class="cols">
+    <div><h3>Windows</h3><p>If “Windows protected your PC” appears, click <b>More info</b>, then <b>Run anyway</b>.</p></div>
+    <div><h3>Mac</h3><p>Open the zip and move the app to Applications. If the Mac says it can’t check it, open <b>System Settings › Privacy &amp; Security</b> and click <b>Open Anyway</b>.</p></div>
+    <div><h3>Linux</h3><p>Unpack it and run <code>SwitchToDoodleOS</code> (<code>SwitchToDoodleOS-arm64</code> on ARM). It opens in your browser.</p></div>
+  </div>
+  <details class="more"><summary>Check your download</summary>
+    <p>Compare its SHA-256 with this list: <code>Get-FileHash</code> on Windows, <code>shasum -a 256</code> on a Mac, <code>sha256sum</code> on Linux.</p>
+    <div class="scroll"><table class="files">
+    <thead><tr><th scope="col">File</th><th scope="col">Size</th><th scope="col">SHA-256</th></tr></thead>
+    <tbody>
+      <tr><td>SwitchToDoodleOS.exe</td><td>%%SIZE_EXE%%</td><td><code>%%SHA_EXE%%</code></td></tr>
+      <tr><td>SwitchToDoodleOS-mac.zip</td><td>%%SIZE_MAC%%</td><td><code>%%SHA_MAC%%</code></td></tr>
+      <tr><td>SwitchToDoodleOS-linux.tar.gz</td><td>%%SIZE_LINUX%%</td><td><code>%%SHA_LINUX%%</code></td></tr>
+    </tbody>
+    </table></div>
+  </details>
+</section>
+</main>
+
+<footer class="wrap">
+  <p>SwitchToDoodleOS is part of <a href="%%SITE%%/">DoodleOS</a>, a free, friendly operating system. <a href="%%REPO%%/blob/main/LICENSE">License</a></p>
+</footer>
+</body>
+</html>

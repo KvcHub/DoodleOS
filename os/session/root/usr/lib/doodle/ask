@@ -1,0 +1,266 @@
+#!/usr/bin/python3 -I
+"""The question before something changes the computer: the password, or a finger. One line of JSON from /usr/lib/doodle/asker on stdin.
+
+It ends with 0 when polkit got its yes. The password goes to polkit's own helper and nowhere else. With a fingerprint
+sensor, doodle-bio looks at the same time; its yes is taken over by the helper (bio-check), never by this window."""
+import json
+import os
+import pwd
+import socket
+import sys
+import threading
+
+LIB = next((p for p in (f"/usr/lib/{a}-linux-gnu/libgtk4-layer-shell.so.0" for a in ("x86_64", "aarch64", "riscv64")) if os.path.exists(p)), None)
+if LIB and LIB not in os.environ.get("LD_PRELOAD", ""):          # it has to be loaded before libwayland-client
+    os.environ["LD_PRELOAD"] = LIB
+    os.execv(sys.executable, [sys.executable, "-I", __file__])
+os.environ.pop("LD_PRELOAD", None)
+os.environ["GDK_DEBUG"] = "no-portals"
+os.environ.setdefault("GSK_RENDERER", "cairo")                   # starts quickest, and there's little to draw
+import gi  # noqa: E402
+gi.require_version("Gtk", "4.0")
+gi.require_version("Gdk", "4.0")
+gi.require_version("Gtk4LayerShell", "1.0")
+gi.require_version("PolkitAgent", "1.0")
+gi.require_version("Polkit", "1.0")
+from gi.repository import Gdk, Gio, GLib, Gtk, Polkit, PolkitAgent  # noqa: E402
+from gi.repository import Gtk4LayerShell as LS  # noqa: E402
+
+q = json.loads(sys.stdin.readline())
+BIO = "/run/doodle-bio.sock"
+HINT = {"again": "Once more, a little longer", "short": "Swipe a little slower", "center": "Put the finger in the middle", "lift": "Lift the finger and touch again", "no": "That finger isn’t known"}
+CSS = """
+window.ask { background: rgba(28,26,12,.42); }
+.card { background: @paper; color: @ink; border-radius: 20px; padding: 26px 28px 22px; min-width: 372px; box-shadow: 0 18px 60px rgba(20,18,6,.38); border: 1px solid alpha(@ink,.10); font-family: Inter, sans-serif; }
+.card .badge { background: @y; color: #403A1B; border-radius: 50%; min-width: 58px; min-height: 58px; }
+.card h1, .card .title { font-family: Outfit, Inter, sans-serif; font-size: 20px; font-weight: 600; }
+.card .sub { color: alpha(@ink,.72); font-size: 13.5px; }
+.card .fine { color: alpha(@ink,.6); font-size: 11.5px; }
+.card entry, .card passwordentry { min-height: 40px; border-radius: 12px; border: 1px solid alpha(@ink,.28); background: @field; color: @ink; padding: 0 12px; box-shadow: none; outline: none; }
+.card passwordentry:focus-within { border-color: @ink; }
+.card button.ans { min-height: 40px; border-radius: 12px; padding: 0 20px; font-weight: 600; border: none; box-shadow: none; background: alpha(@ink,.09); color: @ink; }
+.card button.go { background: @y; color: #403A1B; }
+.card button.ans:focus-visible { outline: 2px solid @ink; outline-offset: 2px; }
+.card .bad { color: @bad; font-size: 13px; }
+.card .finger { color: @ink; font-size: 13px; }
+"""
+
+def title(m):
+    """polkit's sentences, the way DoodleOS talks."""
+    m = m.strip().rstrip(".")
+    for a in ("Authentication is required to ", "Authentication is needed to ", "Enter your password to ", "Privileges are required to "):
+        if m.startswith(a):
+            m = m[len(a):]
+            return m[0].upper() + m[1:]
+    return m or "Change this computer"
+
+class Ask(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id=None, flags=Gio.ApplicationFlags.NON_UNIQUE)
+        self.code, self.session, self.wants, self.typed, self.bio, self.by = 1, None, False, None, None, ""
+        me = os.getuid()
+        self.who = sorted(q["who"], key=lambda u: (u != me, u == 0, u)) or [0]
+        self.uid = self.who[0]
+
+    def do_activate(self):
+        dark = Gio.Settings.new("org.gnome.desktop.interface").get_string("color-scheme") == "prefer-dark"
+        y = "#F5E636"
+        try:
+            with open(os.path.expanduser(os.environ.get("XDG_CONFIG_HOME", "~/.config") + "/doodle/settings.json")) as f:
+                a = str(json.load(f).get("look", {}).get("accent", y))
+            y = a if len(a) == 7 and a[0] == "#" and all(c in "0123456789abcdefABCDEF" for c in a[1:]) else y
+        except (OSError, ValueError, AttributeError):
+            pass
+        c = {"paper": "#242110", "ink": "#F2F1E6", "field": "#2d2914", "bad": "#ff9d8f"} if dark else {"paper": "#FBFAF4", "ink": "#403A1B", "field": "#ffffff", "bad": "#b3261e"}
+        css = Gtk.CssProvider()
+        css.load_from_string("".join(f"@define-color {k} {v};\n" for k, v in {**c, "y": y}.items()) + CSS)
+        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
+        w = self.win = Gtk.ApplicationWindow(application=self, title="Permission")
+        w.add_css_class("ask")
+        if LS.is_supported():
+            LS.init_for_window(w)
+            LS.set_namespace(w, "doodle-ask")
+            LS.set_layer(w, LS.Layer.OVERLAY)
+            LS.set_keyboard_mode(w, LS.KeyboardMode.EXCLUSIVE)   # nothing else gets a letter of it
+            LS.set_exclusive_zone(w, -1)
+            for e in (LS.Edge.TOP, LS.Edge.BOTTOM, LS.Edge.LEFT, LS.Edge.RIGHT):
+                LS.set_anchor(w, e, True)
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+        card.add_css_class("card")
+        badge = Gtk.CenterBox(halign=Gtk.Align.CENTER, margin_bottom=6)
+        badge.add_css_class("badge")
+        badge.set_center_widget(Gtk.Image(icon_name="dialog-password-symbolic", pixel_size=26))
+        card.append(badge)
+        def label(t, cl, **k):
+            x = Gtk.Label(label=t, wrap=True, justify=Gtk.Justification.CENTER, max_width_chars=40, **k)
+            x.add_css_class(cl)
+            card.append(x)
+            return x
+        label(title(q["message"]), "title")
+        mine = self.uid == os.getuid()
+        self.sub = label("Type your password to go on." if mine else "This needs the password of somebody who looks after this computer.", "sub")
+        if len(self.who) > 1 or not mine:
+            names = [self.name(u) for u in self.who]
+            if len(names) > 1:
+                d = Gtk.DropDown.new_from_strings(names)
+                d.connect("notify::selected", lambda d, _p: self.other(self.who[d.get_selected()]))
+                d.set_halign(Gtk.Align.CENTER)
+                card.append(d)
+            else:
+                label(names[0], "sub")
+        self.pw = Gtk.PasswordEntry(show_peek_icon=True, margin_top=8, placeholder_text="Password", activates_default=False)
+        self.pw.update_property([Gtk.AccessibleProperty.LABEL], ["Password"])
+        self.pw.connect("activate", self.go)
+        card.append(self.pw)
+        self.finger = label("", "finger", visible=False)
+        self.bad = label("", "bad", visible=False)
+        row = Gtk.Box(spacing=10, homogeneous=True, margin_top=10)
+        no, self.ok = Gtk.Button(label="Cancel"), Gtk.Button(label="Allow")
+        for b in (no, self.ok):
+            b.add_css_class("ans")
+            row.append(b)
+        self.ok.add_css_class("go")
+        no.connect("clicked", lambda *_: self.quit())
+        self.ok.connect("clicked", self.go)
+        card.append(row)
+        prog = q["details"].get("program") or q["details"].get("polkit.caller-pid") and self.caller(q["details"]["polkit.caller-pid"])
+        if prog and prog != "/usr/lib/doodle/doodle-admin":      # what DoodleOS itself does says so in the question
+            label(f"Asked by {prog}", "fine", margin_top=6)
+        keys = Gtk.EventControllerKey()
+        keys.connect("key-pressed", lambda _k, v, *_a: v == Gdk.KEY_Escape and (self.quit() or True))
+        w.add_controller(keys)
+        w.set_child(card)
+        w.present()
+        self.pw.grab_focus()
+        self.look()
+
+    @staticmethod
+    def name(uid):
+        try:
+            p = pwd.getpwuid(uid)
+            return p.pw_gecos.split(",")[0] or p.pw_name
+        except KeyError:
+            return str(uid)
+
+    @staticmethod
+    def caller(pid):
+        try:
+            return os.readlink(f"/proc/{int(pid)}/exe")
+        except (OSError, ValueError):
+            return None
+
+    def other(self, uid):
+        self.uid = uid
+        self.drop()
+        self.look()
+
+    def drop(self):
+        if self.session:
+            s, self.session = self.session, None
+            s.cancel()
+        self.wants, self.typed = False, None
+
+    # ------------------------------------------------ the finger
+    def look(self):
+        if self.bio:
+            try:
+                self.bio.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            self.bio = None
+        self.finger.set_visible(False)
+        if self.uid == os.getuid():
+            threading.Thread(target=self.watch, daemon=True).start()
+
+    def watch(self):
+        try:
+            s = self.bio = socket.socket(socket.AF_UNIX)
+            s.connect(BIO)
+            s.sendall(b'{"do":"verify","purpose":"admin"}\n')
+            for l in s.makefile():
+                GLib.idle_add(self.heard, s, json.loads(l))
+        except (OSError, ValueError):
+            pass
+
+    def heard(self, s, m):
+        if s is not self.bio:
+            return False
+        if m.get("end") == "yes":
+            self.by = "finger"
+            self.say("")
+            if self.session is None or not self.wants:
+                self.drop()
+                self.begin()
+            return False
+        t = "Or touch the fingerprint sensor" if "with" in m and "end" not in m else HINT.get(m.get("hint")) if "hint" in m else \
+            ("Your finger works again after you’ve typed your password." if m["why"] == "tries" else "After a start, type your password once. Then your finger works too.") if m.get("end") == "password" else None
+        if t:
+            self.finger.set_label(t)
+            self.finger.set_visible(True)
+        elif "end" in m:
+            self.finger.set_visible(False)
+        return False
+
+    # ------------------------------------------------ the password
+    def say(self, t):
+        self.bad.set_label(t)
+        self.bad.set_visible(bool(t))
+
+    def go(self, *_a):
+        t = self.pw.get_text()
+        if not t or self.typed is not None:
+            return
+        self.typed, self.by = t, "password"
+        self.say("")
+        self.ok.set_sensitive(False)
+        if self.session is None:
+            self.begin()
+        elif self.wants:
+            self.wants = False
+            self.session.response(self.typed)
+
+    def begin(self):
+        s = self.session = PolkitAgent.Session.new(Polkit.UnixUser.new(self.uid), q["cookie"])
+        s.connect("request", self.request)
+        s.connect("completed", self.completed)
+        s.connect("show-error", lambda _s, t: self.say(t))
+        s.initiate()
+
+    def request(self, s, _text, _echo):
+        if s is not self.session:
+            return
+        if self.typed is None:                                   # the finger's yes came too late: the password is asked for as usual
+            self.wants = True
+        else:
+            s.response(self.typed)
+
+    def completed(self, s, gained):
+        if s is not self.session:
+            return
+        self.session = None
+        if gained:
+            self.code = 0
+            if self.by == "password" and self.uid == os.getuid():
+                self.tell({"do": "typed"})
+            return self.quit()
+        was, self.typed, self.wants = self.typed, None, False
+        self.ok.set_sensitive(True)
+        if was is not None:
+            self.say("That password isn’t right.")
+            self.pw.set_text("")
+        self.pw.grab_focus()
+
+    @staticmethod
+    def tell(m):
+        try:
+            with socket.socket(socket.AF_UNIX) as s:
+                s.settimeout(1)
+                s.connect(BIO)
+                s.sendall(json.dumps(m).encode() + b"\n")
+                s.recv(4096)
+        except OSError:
+            pass
+
+a = Ask()
+a.run([])
+sys.exit(a.code)

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Notes
+Exec=doodle-app notes
+Icon=doodle-notes
+StartupWMClass=org.doodleos.Notes
+Keywords=notes;to-do;todo;list;memo;
+Categories=Utility;

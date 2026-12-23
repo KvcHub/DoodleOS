@@ -1,4 +1,4 @@
-"""Talking to the DoodleOS cloud (services/cloud): accounts, the Doodle Store, themes, family messages, crash reports.
+"""Talking to the DoodleOS cloud (services/cloud): accounts, apps for the App Store, themes, family messages, crash reports.
 
 Which server: /etc/doodleos/cloud.conf (url=…), or an address of your own with `doodlectl cloud http://…`. Without one every
 feature that needs it says so, and everything else works as always.
@@ -30,26 +30,40 @@ class Refused(ValueError):
         self.status, self.data = status, data or {}
 
 def server():
-    for f in (OWN, Path("/etc/doodleos/cloud.conf")):
+    if OWN.exists():
         try:
-            m = re.search(r"^(?:url=)?(https?://[^\s]+)\s*$", f.read_text(), re.M)
+            raw = OWN.read_text().strip()
+            if raw.lower() == "off":
+                return ""
+            m = re.search(r"^(?:url=)?(https?://[^\s]+)\s*$", raw, re.M)
             if m:
                 return m.group(1).rstrip("/")
         except OSError:
             pass
+    try:
+        m = re.search(r"^(?:url=)?(https?://[^\s]+)\s*$", Path("/etc/doodleos/cloud.conf").read_text(), re.M)
+        if m:
+            return m.group(1).rstrip("/")
+    except OSError:
+        pass
     return ""
 
 def use(url):
-    """`doodlectl cloud ADDRESS` (or "off"): another server, like one you run yourself."""
+    """`doodlectl cloud ADDRESS` (or "off" to disable, "default" to restore default): another server, like one you run yourself."""
     url = str(url or "").strip().rstrip("/")
-    if url in ("", "off", "default"):
+    if url.lower() == "off":
+        store.CONF.mkdir(parents=True, exist_ok=True, mode=0o700)
+        with os.fdopen(os.open(OWN, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+            f.write("off\n")
+    elif url in ("", "default"):
         OWN.unlink(missing_ok=True)
     else:
         local = re.match(r"^http://(localhost|127\.0\.0\.1|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|[\w-]+\.local)", url)
         if not url.startswith("https://") and not local:
             raise ValueError("Use an https:// address (http:// only for a computer on your own network).")
-        store.CONF.mkdir(parents=True, exist_ok=True)
-        OWN.write_text(url + "\n")
+        store.CONF.mkdir(parents=True, exist_ok=True, mode=0o700)
+        with os.fdopen(os.open(OWN, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+            f.write(url + "\n")
     return {"server": server()}
 
 def me():

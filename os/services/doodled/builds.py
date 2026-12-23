@@ -24,6 +24,7 @@ from pathlib import Path
 
 import appstore
 import dstore
+import lan
 import store
 import system
 
@@ -303,6 +304,7 @@ def open_(b=None):
             u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             u.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             u.bind(("", PORT))
+            _server["pub"] = lan.publish("doodle-sync", PORT)
             _server.update(s=s, udp=u, until=time.time() + OPEN)
             threading.Thread(target=s.serve_forever, daemon=True).start()
             threading.Thread(target=_answer, args=(u,), daemon=True).start()
@@ -332,12 +334,14 @@ def close(_b=None):
     if any(_copying(x["key"]) for x in _all()):
         raise ValueError("A computer is still copying. Wait until it's finished, or stop it there.")
     with _lock:
-        s, u = _server["s"], _server["udp"]
+        s, u, _pub = _server["s"], _server["udp"], _server.get("pub")
         _server.update(s=None, udp=None, until=0)
         if s:
             s.shutdown()
             s.server_close()
             u.close()
+            if _server.pop("pub", None):
+                _pub.terminate()
             try:
                 _door("close")
             except (system.Fail, ValueError, OSError):
@@ -367,6 +371,7 @@ def look(_q=None):
             except (OSError, ValueError, AttributeError):
                 continue
     u.close()
+    found.update({c["address"]: c["name"] for c in lan.browse("doodle-sync", 1.5)})      # the firewall here drops the answers above
     own = set(_own())
     return {"computers": [{"address": a, "name": n} for a, n in found.items() if a not in own or os.environ.get("DOODLE_SYNC_PORT")]}
 

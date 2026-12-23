@@ -1,0 +1,9 @@
+# Questions before something changes the computer. Like /usr/lib/pam.d/polkit-1, plus: doodle-bio may have recognised
+# the person's finger a moment ago, for exactly this.
+auth       sufficient  pam_exec.so quiet seteuid /usr/lib/doodle/bio-check claim
+@include common-auth
+@include common-account
+@include common-password
+session    required    pam_env.so readenv=1 user_readenv=0
+session    required    pam_env.so readenv=1 envfile=/etc/default/locale user_readenv=0
+@include common-session-noninteractive

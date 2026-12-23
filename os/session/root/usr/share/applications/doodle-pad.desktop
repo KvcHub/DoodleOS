@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Doodle Pad
+Comment=Draw and write by hand
+Exec=doodle-app pad
+Icon=doodle-pad
+Categories=Graphics;2DGraphics;
+Keywords=draw;sketch;paint;notes;handwriting;pen;whiteboard;
+StartupWMClass=org.doodleos.Pad
+StartupNotify=true

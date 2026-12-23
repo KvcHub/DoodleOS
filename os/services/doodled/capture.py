@@ -10,6 +10,7 @@ import signal
 import subprocess
 import threading
 import time
+from pathlib import Path
 
 import apps
 import store
@@ -115,13 +116,15 @@ def screenshot(b):
         _tell("Screenshot saved", "Copied too. Click to open it.", path)
     return str(path)
 
-def _tell(title, body, path):
-    """A notification that opens the file when it's clicked."""
+def _tell(title, body, path, trim=False):
+    """A notification that opens the file when it's clicked (and, for a recording, can open the quick editor)."""
     def run():
-        r = subprocess.run(["notify-send", "-a", "DoodleOS", "-i", str(path) if path.suffix == ".png" else "video-x-generic", "-A", "default=Open",
-                            title, body], capture_output=True, text=True)
+        r = subprocess.run(["notify-send", "-a", "DoodleOS", "-i", str(path) if path.suffix == ".png" else "video-x-generic" if path.suffix in (".mp4", ".webm", ".mkv", ".gif") else "folder" if path.is_dir() else "text-x-generic", "-A", "default=Open",
+                            *(["-A", "trim=Trim"] if trim else []), title, body], capture_output=True, text=True)
         if r.stdout.strip() == "default":
             subprocess.Popen(["gio", "open", str(path)], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        elif r.stdout.strip() == "trim":
+            subprocess.Popen(["doodle-app", "trim", str(path)], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     threading.Thread(target=run, daemon=True).start()
 
 # ---------------------------------------------------------------- recording
@@ -206,7 +209,7 @@ def _watch(proc):
     store.broadcast({"type": "capture", **state()})
     p = r.get("path")
     if p and p.exists() and p.stat().st_size > 1000:
-        _tell("Recording saved", f"{p.name}. Click to watch it.", p)
+        _tell("Recording saved", f"{p.name}. Click to watch it, or trim it.", p, trim=True)
     else:
         try:
             why = (store.DATA / "recording.log").read_text(errors="replace").strip().splitlines()[-1][:160]
@@ -229,6 +232,55 @@ def stop(_b=None):
     if store.DEV:
         store.broadcast({"type": "capture", **state()})
     return state()
+
+# ---------------------------------------------------------------- the quick editor (shell/apps/trim)
+VIDEO = (".mp4", ".webm", ".mkv", ".mov", ".m4v")
+_trims = {}
+
+def video_path(p):
+    """A video of this person's, and nothing else."""
+    try:
+        f = Path(p).resolve()
+    except (OSError, ValueError):
+        return None
+    return f if f.suffix.lower() in VIDEO and f.is_file() and f.is_relative_to(store.HOME.resolve()) else None
+
+def recordings(_q=None):
+    """The newest recordings, for Trim Video when it's opened on its own."""
+    d = store.HOME / "Videos" / "Screen Recordings"
+    fs = sorted((f for f in d.glob("*") if f.suffix.lower() in VIDEO and f.is_file()), key=lambda f: -f.stat().st_mtime)[:12] if d.is_dir() else []
+    return {"items": [{"path": str(f), "name": f.stem, "at": f.stat().st_mtime, "size": f.stat().st_size} for f in fs]}
+
+def _secs(v):
+    v = float(v)
+    if not 0 <= v < 86400:
+        raise ValueError("That time isn't in the video.")
+    return v
+
+def trim(b):
+    """Keeps start…end of a video, as a new file next to it (the original stays): MP4, or a GIF to put in a chat."""
+    src = video_path(b.get("path", ""))
+    if not src:
+        raise ValueError("That video can't be found.")
+    a, e = _secs(b.get("start", 0)), _secs(b.get("end", 0))
+    if e - a < 0.2:
+        raise ValueError("Keep at least a moment of it.")
+    gif = bool(b.get("gif"))
+    out = _free(src.parent / f"{src.stem} (trimmed){'.gif' if gif else '.mp4'}")
+    args = ["ffmpeg", "-nostdin", "-y", "-ss", f"{a:.3f}", "-i", str(src), "-t", f"{e - a:.3f}"]
+    if gif:
+        args += ["-vf", "fps=12,scale='min(960,iw)':-2:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer", "-loop", "0"]
+    else:
+        args += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-pix_fmt", "yuv420p", "-movflags", "+faststart"]
+        args += ["-an"] if b.get("mute") else ["-c:a", "aac", "-b:a", "160k"]
+    if store.DEV:
+        return {"path": str(out)}
+    r = subprocess.run(args + [str(out)], capture_output=True, text=True, timeout=1800)
+    if r.returncode or not out.exists():
+        out.unlink(missing_ok=True)
+        raise ValueError("Saving didn't work: " + ((r.stderr.strip().splitlines() or ["ffmpeg failed"])[-1])[:160])
+    _tell("Saved", f"{out.name}. Click to watch it.", out)
+    return {"path": str(out)}
 
 def remember(b):
     keep = {"mode": ("area", "window", "screen"), "sound": ("none", "computer", "microphone", "both")}
@@ -253,7 +305,7 @@ def post_start(b):
         return {"ok": True}
     return {"path": screenshot(b)}
 
-GET = {"capture": lambda q: {**state(), **store.get("capture"), "windows": [
+GET = {"capture/recordings": recordings, "capture": lambda q: {**state(), **store.get("capture"), "windows": [
     {"id": w["id"], "title": w.get("title") or w.get("app_id"), "app": w.get("app")} for w in apps.windows() if not w.get("minimized")]}}
-POST = {"capture": post_start, "capture/stop": stop, "capture/toggle": lambda b: stop() if state()["recording"] else store.broadcast(
+POST = {"capture": post_start, "capture/trim": trim, "capture/stop": stop, "capture/toggle": lambda b: stop() if state()["recording"] else store.broadcast(
     {"type": "shell", "cmd": "capture", "arg": {"record": True}}) or {"ok": True}}

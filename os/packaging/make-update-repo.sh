@@ -7,7 +7,7 @@ set -euo pipefail
 OUT=$(realpath "$1"); REPO=$(realpath -m "$2")
 SUITE=doodleos
 # Installed computers get these; doodleos-live only belongs on the USB stick.
-SPECS="doodleos-desktop:all doodleos-core:amd64 doodleos-core:arm64 doodleos-llama:amd64 doodleos-llama:arm64"
+SPECS="doodleos-desktop:all doodleos-core:amd64 doodleos-core:arm64 doodleos-llama:amd64 doodleos-llama:arm64 doodleos-whisper:amd64 doodleos-whisper:arm64 doodleos-labwc:amd64 doodleos-labwc:arm64"
 
 newest() {      # the newest build of package $1 for architecture $2
   local best="" bv="" f v

@@ -1,0 +1,12 @@
+[package]
+name = "doodle-crypto"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "doodle-crypto"
+path = "src/main.rs"
+
+[dependencies]
+libc.workspace = true
+serde_json.workspace = true

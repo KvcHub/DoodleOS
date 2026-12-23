@@ -10,7 +10,7 @@ accepts commands on stdin: "activate ID", "close ID", "minimize ID",
 "workspace N": go to a workspace, and "geometry TAG": where the window in front is.
 Workspaces and answers are printed as JSON objects, windows as a JSON list.
 Remote help (only after the person allows control) also uses
-"pointer X Y" (0 to 65535), "button CODE 0|1", "scroll DX DY", "key CODE 0|1" and "release".
+"pointer X Y" (0 to 65535), "nudge DX DY" (the phone as a trackpad), "button CODE 0|1", "scroll DX DY", "key CODE 0|1" and "release".
 doodled runs it and keeps it alive.
 """
 import ctypes
@@ -32,7 +32,7 @@ from doodleproto.wlr_layer_shell_unstable_v1 import ZwlrLayerShellV1  # noqa: E4
 from doodleproto.ext_workspace_v1 import ExtWorkspaceManagerV1  # noqa: E402
 
 STATES = {0: "maximized", 1: "minimized", 2: "activated", 3: "fullscreen"}
-wins, handles, nid = {}, {}, [0]
+wins, handles, nid, swept = {}, {}, [0], []
 seat = [None]
 display, keyboards = [None], []
 # where the letters are on a US keyboard (linux/input-event-codes.h)
@@ -241,7 +241,8 @@ def remote_input(parts):
         remote.update(kb=None, ptr=None, mods=0, down=set())
         return display[0].flush()
     try:
-        nums = [int(float(x)) for x in parts[1:]]
+        fine = [float(x) for x in parts[1:]]
+        nums = [int(x) for x in fine]
     except ValueError:
         return
     if parts[0] == "key" and len(nums) == 2 and 0 < nums[0] < 248:
@@ -257,6 +258,8 @@ def remote_input(parts):
                                                                      ZwlrVirtualPointerManagerV1, 1).create_virtual_pointer(seat[0])
         if parts[0] == "pointer" and len(nums) == 2:
             p.motion_absolute(now(), max(0, min(nums[0], 65535)), max(0, min(nums[1], 65535)), 65535, 65535)
+        elif parts[0] == "nudge" and len(nums) == 2:
+            p.motion(now(), max(-2000.0, min(fine[0], 2000.0)), max(-2000.0, min(fine[1], 2000.0)))
         elif parts[0] == "button" and len(nums) == 2 and nums[0] in (272, 273, 274):
             p.button(now(), nums[0], 1 if nums[1] else 0)
         elif parts[0] == "scroll" and len(nums) == 2:
@@ -271,8 +274,16 @@ def command(line):
     if not parts:
         return
     if parts[0] == "show-desktop":
-        for h in handles.values():
-            h.set_minimized()
+        mine = [i for i in handles if i in wins and not wins[i]["minimized"]]
+        if mine:
+            swept[:] = mine
+            for i in mine:
+                handles[i].set_minimized()
+        else:                                              # nothing left to hide: bring back what was hidden
+            for i in swept:
+                if i in handles:
+                    handles[i].unset_minimized()
+            swept.clear()
         return
     if parts[0] == "press" and len(parts) == 2:
         return press(parts[1])
@@ -280,7 +291,7 @@ def command(line):
         return combo(parts[1], parts[2])
     if parts[0] == "geometry" and len(parts) == 4:
         return geometry(parts[1], parts[2:4])
-    if parts[0] in ("pointer", "button", "scroll", "key", "release"):
+    if parts[0] in ("pointer", "nudge", "button", "scroll", "key", "release"):
         return remote_input(parts)
     if parts[0] == "workspace" and len(parts) == 2 and spaces[0]:
         w = next((w for w in workspaces.values() if str(w["n"]) == parts[1]), None)
@@ -357,6 +368,10 @@ def main():
 if __name__ == "__main__":
     # Leave without running pywayland's finalizers: they can crash once the display is gone.
     signal.signal(signal.SIGTERM, lambda *_: os._exit(0))
-    rc = main() or 0
+    try:
+        rc = main() or 0
+    except Exception as e:                         # the screen is gone (logging out): the same, without those finalizers
+        print(f"doodle-windows: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
+        rc = 1
     sys.stdout.flush()
     os._exit(rc)

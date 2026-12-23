@@ -1,0 +1,3 @@
+person.onnx finds the person in a camera picture, for background blur (Settings > Camera).
+MediaPipe Selfie Segmentation (landscape) by Google, Apache License 2.0 (/usr/share/common-licenses/Apache-2.0),
+in ONNX form from https://huggingface.co/onnx-community/mediapipe_selfie_segmentation_landscape

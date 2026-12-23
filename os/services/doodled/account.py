@@ -56,6 +56,8 @@ def recover(b):
 def _begin(user, token, master):
     cloud.save_me({"user": user, "token": token, "key": cloud.b64(master), "server": cloud.server()})
     store.broadcast({"type": "account"})
+    import family
+    family.ring_soon()
 
 def sign_out(b=None):
     """Also works when the server can't be reached."""

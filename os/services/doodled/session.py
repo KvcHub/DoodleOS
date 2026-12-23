@@ -7,6 +7,7 @@ import subprocess
 import time
 from xml.sax.saxutils import escape, quoteattr
 
+import effects
 import store
 
 LABWC = store.HOME / ".config" / "labwc"
@@ -33,7 +34,14 @@ SHORTCUTS = [
     ("W-S-space", "doodlectl voice", "Voice control"),
     ("W-A-s", "doodlectl reader", "Screen reader on or off"),
     ("W-z", "doodlectl snap", "Window layouts"),
+    ("W-S-p", "doodlectl small", "Small window that stays on top"),
     ("W-Tab", "doodlectl workspaces", "Workspaces"),
+    ("W-k", "doodlectl palette", "Commands: everything in one list"),
+    ("W-n", "doodlectl notifications", "Notifications"),
+    ("W-period", "doodlectl emoji", "Emoji and symbols"),
+    ("W-S-t", "doodlectl translate", "Translate the selected text"),
+    ("W-S-o", "doodlectl read-text", "Copy text from a picture"),
+    ("W-S-c", "doodlectl captions", "Live captions on or off"),
     ("W-S-a", "doodlectl ask-screen", "Ask AI about the screen"),
     ("W-d", "doodlectl show-desktop", "Show desktop"),
     ("XF86AudioRaiseVolume", "doodlectl volume up", None),
@@ -79,20 +87,62 @@ REGIONS = {
 _HIDDEN = "abcdefghijklmnopqrstuvwxyz"
 HIDDEN_KEYS = {cmd: f"W-C-A-{k}" for cmd, k in zip(
     [*(f"snap:{r}" for r in REGIONS), *(f"send:{n}" for n in range(1, 10)), "corner:start", "corner:end"], _HIDDEN)}
+HIDDEN_KEYS.update({"small:on": "W-C-A-S-a", "small:off": "W-C-A-S-b", "small:fit": "W-C-A-S-d", "small:back": "W-C-A-S-e", "keep:top": "W-C-A-S-c"})      # the letters ran out: these have Shift too
+HIDDEN_KEYS.update({"screen2:add": "W-C-A-S-f", "screen2:remove": "W-C-A-S-g"})     # Second Screen: an extra screen that only a tablet shows
+SCREEN2 = "DOODLE-2"
+VIDEO = ("Picture in picture", "Picture-in-Picture")          # what browsers call their small video window
+SMALL = (72, 68, 27, 30)          # where the small window goes, in percent
+
+# labwc shows a window that's on top everywhere, but clicking it jumps to the workspace it came from. One that is also on
+# every workspace doesn't do that. The catch: labwc takes "on top" away from those each time the workspace changes, so
+# doodled gives it back then (desk.workspace_changed, "keep:top"). One toggle for one change, always in pairs.
+TOP = '<action name="ToggleAlwaysOnTop"/><action name="ToggleOmnipresent"/>'
+
+def top_ids():
+    return [i for r in store.get("window_rules") if r.get("top") for i in r.get("ids", [])]
 
 def _hidden_xml():
     out = []
     for cmd, key in HIDDEN_KEYS.items():
         kind, _, v = cmd.partition(":")
+        if kind == "small":
+            place = '<action name="SnapToRegion" region="small"/>' if v in ("on", "fit") else '<action name="UnSnap"/>'
+            out.append(f'    <keybind key="{key}">{place}{TOP if v in ("on", "off") else ""}</keybind>')
+            continue
+        if kind == "screen2":
+            out.append(f'    <keybind key="{key}"><action name="{'VirtualOutputAdd' if v == 'add' else 'VirtualOutputRemove'}" output_name="{SCREEN2}"/></keybind>')
+            continue
+        if kind == "keep":
+            q = ['tiled_region="small"', *(f'title="{t}"' for t in VIDEO), *(f"identifier={quoteattr(str(i))}" for i in top_ids())]
+            out.append(f'    <keybind key="{key}"><action name="ForEach">{"".join(f'<query omnipresent="yes" {x}/>' for x in q)}<then><action name="ToggleAlwaysOnTop"/></then></action></keybind>')
+            continue
         act = {"snap": f'name="SnapToRegion" region="{v}"', "send": f'name="SendToDesktop" to="{v}" follow="no"',
                "corner": 'name="WarpCursor" to="window" x="0" y="0"' if v == "start" else 'name="WarpCursor" to="window" x="-1" y="-1"'}[kind]
         out.append(f'    <keybind key="{key}"><action {act}/></keybind>')
     return "\n".join(out)
 
+def _rules_xml():
+    """Settings › Window Rules. And the small video window of browsers always stays on top."""
+    out = [f'    <windowRule title="{t}">{TOP}</windowRule>' for t in VIDEO]
+    for r in store.get("window_rules"):
+        acts = [TOP] if r.get("top") else ['<action name="ToggleOmnipresent"/>'] if r.get("all") else []        # before the workspace, see TOP
+        if r.get("ws"):
+            acts.append(f'<action name="SendToDesktop" to="{int(r["ws"])}" follow="yes"/>')
+        if r.get("bar") is False:
+            acts.append('<action name="SetDecorations" decorations="none"/>')
+        if r.get("place") == "max":
+            acts.append('<action name="Maximize"/>')
+        elif r.get("place") == "full":
+            acts.append('<action name="ToggleFullscreen"/>')
+        elif r.get("place") in REGIONS:
+            acts.append(f'<action name="SnapToRegion" region="{r["place"]}"/>')
+        out += [f'    <windowRule identifier={quoteattr(str(i))}>{"".join(acts)}</windowRule>' for i in r.get("ids", []) if acts]
+    return "\n".join(out)
+
 VOICE = "/usr/lib/doodle/whisper/whisper-cli"     # voice control's engine, a package of its own: no engine, no promises
 
 def shortcuts_list():
-    names = {"W": "Super", "A": "Alt", "C": "Ctrl", "S": "Shift", "comma": ",", "Return": "Enter", "plus": "+", "minus": "−",
+    names = {"W": "Super", "A": "Alt", "C": "Ctrl", "S": "Shift", "comma": ",", "period": ".", "Return": "Enter", "plus": "+", "minus": "−",
              "Left": "←", "Right": "→", "Up": "↑", "Down": "↓", "Print": "Print Screen"}
     pretty = lambda k: "Super + 1 … 9" if k == "W-1" else " + ".join(names.get(x, x[:1].upper() + x[1:]) for x in k.split("-"))
     return [{"keys": pretty(k), "what": d} for k, _, d in SHORTCUTS if d and (d != "Voice control" or os.path.exists(VOICE))] + \
@@ -102,30 +152,36 @@ def dark_now():
     t = store.get("look")["theme"]
     if t in ("light", "dark"):
         return t == "dark"
-    h = time.localtime().tm_hour
-    return h >= 19 or h < 7          # "auto": light during the day, dark at night
+    import daylight
+    return daylight.is_dark(store.get("look"), place())          # "auto": light during the day, dark at night
 
 def rc_xml():
     inp = store.get("input")
     yn = lambda b: "yes" if b else "no"
     keys = "\n".join(f'    <keybind key="{k}"><action name="Execute" command={quoteattr(c)}/></keybind>' for k, c in [(k, c) for k, c, _ in SHORTCUTS] + APP_SHORTCUTS)
-    wkeys = "\n".join(f'    <keybind key="{k}"><action name="{a}"' + "".join(f' {n}="{v}"' for n, v in args.items()) + "/></keybind>"
+    til = store.get("tiling")
+    def then(a, args):
+        """After a snap with the keys: offer the other windows for the rest of the screen (desk.py)."""
+        place = args.get("direction") or args.get("region")
+        return f'<action name="Execute" command="doodlectl assist {place}"/>' if til.get("assist", True) and a.startswith("SnapTo") else ""
+    wkeys = "\n".join(f'    <keybind key="{k}"><action name="{a}"' + "".join(f' {n}="{v}"' for n, v in args.items()) + f"/>{then(a, args)}</keybind>"
                       for k, a, args, _ in WINDOW_KEYS)
     theme = "DoodleOS-Dark" if dark_now() else "DoodleOS-Light"
-    til = store.get("tiling")
     count = max(1, min(int(til["workspaces"]), 9))
     names = "".join(f"<name>{escape(str((til['names'] + [''] * 9)[i])[:24] or f'Workspace {i + 1}')}</name>" for i in range(count))
-    regions = "".join(f'<region name="{n}" x="{x}%" y="{y}%" width="{w}%" height="{h}%"/>' for n, (x, y, w, h) in REGIONS.items())
+    regions = "".join(f'<region name="{n}" x="{x}%" y="{y}%" width="{w}%" height="{h}%"/>' for n, (x, y, w, h) in [*REGIONS.items(), ("small", SMALL)])
     return f"""<?xml version="1.0"?>
 <!-- Generated by DoodleOS Settings. Changes made here are overwritten. -->
 <labwc_config>
   <core><gap>{max(0, min(int(til["gap"]), 32))}</gap><reuseOutputMode>yes</reuseOutputMode></core>
   <placement><policy>cascade</policy></placement>
+  <animations><duration>{effects.move_ms()}</duration></animations>
+  <gestures><enabled>{yn(inp.get('gestures', True))}</enabled><command>doodlectl gesture</command></gestures>
   <theme>
     <name>{theme}</name>
     <icon>Adwaita</icon>
     <cornerRadius>12</cornerRadius>
-    <dropShadows>yes</dropShadows>
+    <dropShadows>{yn(effects.get()['level'] == 'full')}</dropShadows>
     <titlebar><layout>icon:iconify,max,close</layout><showTitle>yes</showTitle></titlebar>
     <font place="ActiveWindow"><name>Inter</name><size>10</size><weight>bold</weight></font>
     <font place="InactiveWindow"><name>Inter</name><size>10</size><weight>normal</weight></font>
@@ -137,6 +193,9 @@ def rc_xml():
   </windowSwitcher>
   <snapping><range>{12 if til["edges"] else 0}</range><overlay enabled="yes"/><topMaximize>yes</topMaximize></snapping>
   <regions>{regions}</regions>
+  <windowRules>
+{_rules_xml()}
+  </windowRules>
   <desktops><popupTime>700</popupTime><names>{names}</names></desktops>
   <resistance><screenEdgeStrength>16</screenEdgeStrength></resistance>
   <focus><followMouse>no</followMouse><raiseOnFocus>no</raiseOnFocus></focus>
@@ -273,16 +332,16 @@ def night_args(d):
     return f"-T {tone} -t {warm} -S {ok(d.get('night_to'), '07:00')} -s {ok(d.get('night_from'), '19:00')}"
 
 def theme_clock():
-    """In 'auto' appearance, switch light/dark at 7:00 and 19:00."""
+    """In 'auto' appearance, switch light/dark at the two times, or with the sun."""
     last = None
     while True:
         cur = dark_now()
         if cur != last:
             if last is not None:
                 look()
-                store.broadcast({"type": "look", "look": store.get("look")})
+                store.broadcast({"type": "look", "look": effects.look()})
             last = cur
-        time.sleep(60)
+        time.sleep(20)
 
 def apply_all():
     """Called at login: make the session match the saved settings."""

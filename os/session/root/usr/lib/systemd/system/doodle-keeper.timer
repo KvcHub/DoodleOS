@@ -1,0 +1,9 @@
+[Unit]
+Description=Every hour: DoodleOS restore point and older versions of files
+
+[Timer]
+OnBootSec=4min
+OnCalendar=hourly
+
+[Install]
+WantedBy=timers.target

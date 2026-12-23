@@ -11,10 +11,11 @@
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/blog/blog.css">
 <link rel="stylesheet" href="/spotlight.css">
+<script src="/js/doodle.js" defer></script>
 </head>
 <body>
 <div class="blog-prog" id="prog" aria-hidden="true"></div>
-<header class="top"><div class="wrap"><a class="brand" href="/"><img src="/img/logo.svg" alt="" width="34" height="34">DoodleOS</a><nav aria-label="Site"><a href="/docs/">Docs</a><a href="/blog/" aria-current="true">Blog</a><a href="/hardware">Hardware</a><a href="%%DEV%%/" class="ext">Developers</a></nav><a class="btn sun small" href="/#download">Download</a></div></header>
+<header class="top"><div class="wrap"><a class="brand" href="/"><img src="/img/logo.svg" alt="" width="34" height="34">DoodleOS</a><nav aria-label="Site"><a href="/docs/">Docs</a><a href="/blog/" aria-current="true">Blog</a><a href="/hardware">Hardware</a><a href="%%CLOUD%%/">Account</a><a href="%%DEV%%/" class="ext">Developers</a></nav><a class="btn sun small" href="/#download">Download</a></div></header>
 <main id="main" class="art-wrap">
   <a class="art-back" href="/blog/">← Back to Blog</a>
   <header class="art-head">
@@ -29,10 +30,11 @@
     <p>During your one-minute first-boot setup, DoodleOS asks if you want to download a local AI model. Right next to the models is a plain button that says <strong>Not now</strong>. Click it, and nothing downloads, nothing runs in the background, and nothing nags you later. Setup works completely offline and completely without AI.</p>
     <p>Whenever you feel curious—a week later, or a year later—open <strong>Settings › AI</strong> and pick a model. If you try it and decide it isn’t for you, flip <strong>Settings › AI › Built-in AI</strong> off. Your Spotlight search, calculator, unit conversions, and timers keep working as usual. Want the disk space back too? Click the trash button next to the model to delete the weights completely. No registry hacks, no zombie background processes.</p>
 
-    <h2>Picking the right Gemma 4 model for your computer</h2>
-    <p>Every built-in model in DoodleOS is a member of Google’s <strong>Gemma 4</strong> family, released under the permissive Apache 2.0 license and downloaded directly from Hugging Face. When you open <strong>Settings › AI</strong>, DoodleOS looks at how much RAM your computer has and labels one model <strong>Recommended</strong> (or <em>Best for this computer</em> during first setup) so you do not have to guess. Here is the full lineup:</p>
+    <h2>Picking the right AI model for your computer</h2>
+    <p>DoodleOS includes Liquid AI’s tiny <strong>LFM2 1.2B</strong> (text-only, built for 4 GB Chromebooks and older laptops) and Google’s <strong>Gemma 4</strong> family (Apache 2.0), all downloaded directly from Hugging Face. When you open <strong>Settings › AI</strong>, DoodleOS looks at how much RAM and CPU your computer has and labels one model <strong>Recommended</strong> (or <em>Best for this computer</em> during first setup) so you do not have to guess. Here is the full lineup:</p>
     <ul>
-      <li><strong>Gemma 4 E2B</strong> (2.8 GB download · 6 GB RAM): Built for smaller laptops and older machines. It is the fastest of the bunch and great for quick grammar fixes, short summaries, and everyday questions.</li>
+      <li><strong>LFM2 1.2B</strong> (0.7 GB download · 2 GB RAM): Tiny and instant. Automatically recommended for 4 GB Chromebooks and 2-core laptops (text only).</li>
+      <li><strong>Gemma 4 E2B</strong> (2.8 GB download · 6 GB RAM): Built for smaller laptops and older machines. Fast and great for quick grammar fixes, short summaries, and everyday questions.</li>
       <li><strong>Gemma 4 E4B</strong> (4.6 GB download · 8 GB RAM): The sweet spot for most laptops. Noticeably sharper reasoning than E2B while staying snappy on everyday hardware.</li>
       <li><strong>Gemma 4 12B</strong> (7.0 GB download · 16 GB RAM): A clear step up in answer quality for longer writing, code explanations, and trickier questions.</li>
       <li><strong>Gemma 4 26B-A4B</strong> (13.6 GB download · 24 GB RAM): Big-model quality that stays surprisingly quick, ideal if you have a roomy 24 GB machine.</li>
@@ -67,7 +69,7 @@
 
     <h2>A calmer way to live with AI on your computer</h2>
     <p>The best part of having a local model built into the OS isn’t a flashy benchmark score—it is the quiet change in how you relate to it. You stop wondering whether pasting a rough journal entry or a draft contract into a prompt is a privacy mistake. You stop hitting usage limits or subscription paywalls. You can turn it on when it helps, put it to sleep in a minute when you need every gigabyte of RAM for a video editor, or delete it with one click if you want a completely traditional desktop.</p>
-    <p>To check every setting, model size, and privacy switch, read the <a href="/docs/guide/ai">AI guide</a> in the documentation—or press <kbd>Super</kbd> + <kbd>,</kbd>, click <strong>AI</strong>, and try it for yourself.</p>
+    <p>To check every setting, model size, and privacy switch, read the <a href="/docs/ai">AI guide</a> in the documentation—or press <kbd>Super</kbd> + <kbd>,</kbd>, click <strong>AI</strong>, and try it for yourself.</p>
   </article>
   <nav class="art-foot" aria-label="Article navigation">
     <a class="btn ghost small" href="/blog/">← All articles</a>

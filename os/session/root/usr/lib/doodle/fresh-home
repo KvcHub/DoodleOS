@@ -1,0 +1,18 @@
+#!/bin/sh
+# fresh-home guest|kiosk: throws away everything this account made and gives it an empty home folder. Runs as root, before its
+# login and after its logout (doodle-admin guest|kiosk on).
+set -u
+n=${1:-}
+case $n in guest|kiosk) ;; *) exit 1 ;; esac
+[ -e "/etc/doodleos/$n.account" ] || exit 0
+h=/home/$n
+[ -L "$h" ] && rm -f "$h"
+rm -rf --one-file-system "$h"
+for d in /tmp /var/tmp /dev/shm; do find "$d" -xdev -mindepth 1 -user "$n" -delete 2>/dev/null; done
+rm -f "/var/spool/cron/crontabs/$n" "/var/mail/$n"
+mkdir -m 700 "$h" && cp -rT /etc/skel "$h"
+mkdir -p "$h/.config/doodle"
+# No welcome, no lock screen (there's no password to open it with), nothing kept.
+echo '{"setup_done": true, "power": {"lock_after_min": 0, "lock_on_sleep": false}, "clipboard": {"keep": 20}, "files_ai": {"enabled": false}}' > "$h/.config/doodle/settings.json"
+chown -R "$n:" "$h"
+exit 0

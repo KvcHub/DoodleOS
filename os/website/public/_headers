@@ -5,6 +5,18 @@
   Permissions-Policy: camera=(), microphone=(), geolocation=()
   Strict-Transport-Security: max-age=31536000
 
+/phone/*
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://doodleos-cloud.kvchub.com wss://doodleos-cloud.kvchub.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'
+  ! Permissions-Policy
+  Permissions-Policy: camera=(self), microphone=(), geolocation=()
+
+/_launch/phone/*
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://doodleos-cloud.kvchub.com wss://doodleos-cloud.kvchub.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'
+  ! Permissions-Policy
+  Permissions-Policy: camera=(self), microphone=(), geolocation=()
+
 /install/*
   Content-Type: text/plain; charset=utf-8
   Cache-Control: public, max-age=300

@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "DoodleOS Passwords",
+  "description": "Fills in logins from Passwords. Only on the site they belong to, and only while Passwords is unlocked.",
+  "version": "2.0",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxNYZ7r3EuDyMM7oYJUZ77H23Bvc8xRCWU2ybyWu7pNndjg/bb7qJk1YieOXM7l4VxZM21J+kc1AMfgYXu7eRTpm3fw3HKf3tuP/eaKI/sFM+va+AmF2NZhZc9v59NnitQFcSoaXer5Gf2/htQSmCMbDzggIEZqUzIMumV+CI2zKBRcWuW2jTXwWLz9oHHBOK0YRpNJzAJ8SacusiCSx6/FO0Mz75ntOMSaYkGSVuY9mc840EPDWUmTjFkkFbo8URclielxoasYnrozSC347cMBrZTMJO8F2k3WubEpChCaKrxWaAE6EGglJ8lzu/Cd06rLhJTxAogQ3UQvHAzS/hmwIDAQAB",
+  "permissions": ["nativeMessaging"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [{ "matches": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"], "js": ["content.js"], "run_at": "document_idle", "all_frames": false }]
+}

@@ -1,0 +1,19 @@
+#!/bin/sh
+# Asked by PAM (doodle-login, polkit-1), as root:
+#   claim   did doodle-bio recognise this person a moment ago, for exactly this? One yes is good for one answer.
+#   opened  somebody's desktop opened: from now on, until the computer restarts, finger and face work for them
+R=/run/doodle-bio
+id=$(id -u -- "$PAM_USER" 2>/dev/null) && [ -n "$id" ] && [ "$(id -u)" = 0 ] || exit 1
+case "$1" in
+claim)
+	f=$R/yes/$id.$PAM_SERVICE
+	mv "$f" "$f.$$" 2>/dev/null || exit 1
+	t=$(cat "$f.$$"); rm -f "$f.$$"
+	read -r now _ < /proc/uptime
+	now=${now%.*}
+	[ -n "$t" ] && [ "$now" -ge "$t" ] && [ $((now - t)) -le 10 ] ;;
+opened)
+	[ "$PAM_TYPE" = open_session ] && [ "$id" -ge 1000 ] && [ -d $R/known ] && : > "$R/known/$id"
+	exit 0 ;;
+*) exit 1 ;;
+esac

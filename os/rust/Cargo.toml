@@ -1,12 +1,14 @@
-# DoodleOS's system programs written in Rust: the parts that guard a boundary.
-#   doodlerunner  the on-device AI service: the door apps use to reach the AI (and the model process, sandboxed)
-#   doodle-admin  the only DoodleOS program that runs as root (through pkexec), for Settings
-#   doodle-open   starts programs from other systems (Windows, Linux, Mac) in a bubblewrap sandbox
-#   doodle-avd    Doodle Antivirus: watches new files and runs the scanners (doodle-avscan, doodle-avheur)
-# Built offline from Debian's packaged crates (packaging/build-native.sh).
+# DoodleOS's system programs written in Rust: the parts that guard a boundary or need native speed.
+#   doodlerunner   the on-device AI service: the door apps use to reach the AI (and the model process, sandboxed)
+#   doodle-admin   the only DoodleOS program that runs as root (through pkexec), for Settings
+#   doodle-open    starts programs from other systems (Windows, Linux, Mac) in a bubblewrap sandbox
+#   doodle-avd     Doodle Antivirus: watches new files and runs the scanners (doodle-avscan, doodle-avheur)
+#   boot-splash    seamless start-up logo handoff between Plymouth and the Wayland login screen / desktop
+#   doodle-crypto  hardware-accelerated OpenSSL libcrypto helper (scrypt, PBKDF2-SHA256, AES-256-GCM)
+# Built offline from Debian's packaged crates (packaging/build-core.sh).
 [workspace]
 resolver = "2"
-members = ["common", "runner", "admin", "open", "avd"]
+members = ["common", "runner", "admin", "open", "avd", "splash", "crypto"]
 
 [workspace.package]
 version = "1.0.0"

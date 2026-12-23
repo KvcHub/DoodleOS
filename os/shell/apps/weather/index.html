@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Weather</title>
+<link rel="stylesheet" href="../../ui/kit.css"><link rel="stylesheet" href="../../ui/app.css">
+<style>
+main{height:100vh;overflow:auto;padding:26px 30px}.now{display:flex;align-items:center;gap:26px;margin:10px 0 22px;padding:28px 32px;border-radius:28px;color:#403A1B;box-shadow:0 10px 30px rgba(64,58,27,.12)}.now .t{font:700 92px/1 var(--f-head);letter-spacing:-2px}.now .i{font-size:84px;line-height:1;filter:drop-shadow(0 4px 10px rgba(0,0,0,.12))}.now .w{font-size:18px;font-weight:600;opacity:.85}.sun{background:linear-gradient(135deg,#FFF6B0,#F5E636)}.cloud{background:linear-gradient(135deg,#F2F1E6,#D9D5C2)}.rain{background:linear-gradient(135deg,#DCEAF2,#A9C7D8)}.snow{background:linear-gradient(135deg,#FFFFFF,#DDE8EE)}.storm{background:linear-gradient(135deg,#C9C3E0,#8E86B3);color:#fff}.night{background:linear-gradient(135deg,#3A375E,#1E1C33);color:#F2F1E6}.d{transition:transform .15s}.d:hover{transform:translateY(-2px)}.d:first-child{border-color:var(--y);border-width:2px}
+.days{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}.d{background:var(--raise);border:1px solid var(--line);border-radius:16px;padding:14px;text-align:center}.d .i{font-size:34px;margin:6px 0}.d b{display:block}
+.find{display:flex;gap:8px;max-width:480px}#hits button{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 10px;border-radius:10px;color:inherit;cursor:pointer}#hits button:hover{background:var(--cream);color:#403A1B}
+</style></head><body><main id="m"></main>
+<script type="module" src="weather.js"></script></body></html>

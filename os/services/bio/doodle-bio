@@ -1,0 +1,679 @@
+#!/usr/bin/python3 -I
+"""DoodleOS fingerprint and face: who is sitting there?
+
+Runs as root, started by systemd when somebody asks, and ends by itself. Programs of a person can ask it to look for that
+person, and only for them; the answer is worth nothing by itself. What counts is a note in /run that only root can write
+and that PAM (bio-check) takes away again: one yes, for one thing, for ten seconds.
+
+ - After a start of the computer the password is needed once, like on phones: it opens the keyring too. Also after five
+   wrong tries. The password always works.
+ - A finger can be asked for everything. The face opens the lock screen and the login screen only: a camera sees people
+   who never meant to say yes, so installing apps and Passwords don't accept it.
+ - Adding, removing or allowing something takes the person's password.
+ - Fingerprints are kept by fprintd, often in the sensor itself. Of a face only numbers are kept, readable for root only.
+
+One line of JSON in, lines of JSON out; the last one has "end" or "error". Closing the line stops the looking."""
+import base64
+import ctypes
+import ctypes.util
+import json
+import os
+import pwd
+import queue
+import secrets
+import select
+import shutil
+import signal
+import socket
+import struct
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+import gi
+gi.require_version("Gio", "2.0")
+from gi.repository import Gio, GLib  # noqa: E402
+
+ROOT = Path(os.environ.get("DOODLE_BIO_DIR", "/var/lib/doodle/bio"))
+RUN = Path(os.environ.get("DOODLE_BIO_RUN", "/run/doodle-bio"))
+SOCK = os.environ.get("DOODLE_BIO_SOCK", "/run/doodle-bio.sock")
+FACE = os.environ.get("DOODLE_BIO_FACE", "/usr/lib/doodle/doodle-face")
+ANY = bool(os.environ.get("DOODLE_BIO_ANY"))                      # tests: no seat, no other account for the camera
+TRIES, KEY, IDLE = 5, 300, 90                                    # wrong tries; seconds a typed password counts in Settings; seconds until this ends
+SERVICE = {"login": "doodle-login", "admin": "polkit-1"}
+PURPOSES = ("unlock", "login", "admin", "vault")
+FINGERS = [f"{s}-{f}" for s in ("left", "right") for f in ("thumb", "index-finger", "middle-finger", "ring-finger", "little-finger")]
+NEW = {"finger": {"unlock": True, "admin": True, "vault": True}, "face": {"unlock": True, "turn": True}, "known": [], "name": ""}
+_lock = threading.RLock()
+_keys, _vault = {}, {}                                           # typed passwords of the last minutes: key -> (uid, until); uid -> the vault's key
+_job = {"stop": None, "done": None}                              # one look at a time: the newest wins
+_seen = {"at": time.monotonic(), "open": 0}
+
+class Stop(Exception):
+    pass
+
+def log(*a):
+    print(*a, flush=True)
+
+# ---------------------------------------------------------------- what's stored
+def load(uid):
+    try:
+        d = json.loads((ROOT / f"{uid}.json").read_text())
+        if d.get("name") != pwd.getpwuid(uid).pw_name:           # the number belongs to somebody else now
+            raise ValueError
+    except (OSError, ValueError, KeyError):
+        d = {}
+    out = json.loads(json.dumps(NEW))
+    for k in ("finger", "face"):
+        out[k].update({x: bool(v) for x, v in d.get(k, {}).items() if x in out[k]})
+    out["known"], out["name"] = d.get("known", []), pwd.getpwuid(uid).pw_name
+    return out
+
+def save(uid, d):
+    ROOT.mkdir(parents=True, exist_ok=True)
+    os.chmod(ROOT, 0o700)
+    f = ROOT / f"{uid}.json"
+    with os.fdopen(os.open(f.with_suffix(".tmp"), os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600), "w") as o:
+        json.dump(d, o)
+    os.replace(f.with_suffix(".tmp"), f)
+
+def tidy():
+    """Accounts that are gone leave nothing behind, so a new account with the same name doesn't get old fingers."""
+    names = {}
+    try:
+        names = json.loads((ROOT / "fingers").read_text())
+    except (OSError, ValueError):
+        pass
+    for f in ROOT.glob("*.json"):
+        try:
+            if json.loads(f.read_text()).get("name") != pwd.getpwuid(int(f.stem)).pw_name:
+                raise KeyError
+        except (KeyError, ValueError, OSError):
+            f.unlink(missing_ok=True)
+    for n, uid in list(names.items()):
+        try:
+            same = pwd.getpwnam(n).pw_uid == uid
+        except KeyError:
+            same = False
+        if not same:
+            try:
+                Reader().forget(n)
+            except GLib.Error:
+                continue
+            names.pop(n)
+            (ROOT / "fingers").write_text(json.dumps(names))
+
+def note_fingers(uid, name):
+    try:
+        names = json.loads((ROOT / "fingers").read_text())
+    except (OSError, ValueError):
+        names = {}
+    ROOT.mkdir(parents=True, exist_ok=True)
+    os.chmod(ROOT, 0o700)
+    (ROOT / "fingers").write_text(json.dumps({**names, name: uid}))
+
+# ---------------------------------------------------------------- until the next start of the computer
+def known(uid):
+    return (RUN / "known" / str(uid)).exists()
+
+def tries(uid, n=None):
+    f = RUN / "tries" / str(uid)
+    if n is None:
+        try:
+            return int(f.read_text())
+        except (OSError, ValueError):
+            return 0
+    f.write_text(str(n))
+    return n
+
+def why(uid):
+    """Why only the password helps right now, or None."""
+    return "restart" if not known(uid) else "tries" if tries(uid) >= TRIES else None
+
+def yes(uid, purpose):
+    if purpose in SERVICE:
+        f = RUN / "yes" / f"{uid}.{SERVICE[purpose]}"
+        tmp = RUN / "yes" / f".{secrets.token_hex(8)}"
+        with os.fdopen(os.open(tmp, os.O_CREAT | os.O_WRONLY | os.O_EXCL, 0o600), "w") as o:
+            o.write(str(int(time.clock_gettime(time.CLOCK_BOOTTIME))))
+        os.replace(tmp, f)
+
+# ---------------------------------------------------------------- passwords, through PAM
+class _Msg(ctypes.Structure):
+    _fields_ = [("style", ctypes.c_int), ("msg", ctypes.c_char_p)]
+
+class _Resp(ctypes.Structure):
+    _fields_ = [("resp", ctypes.c_void_p), ("code", ctypes.c_int)]
+
+_CONV = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_int, ctypes.POINTER(ctypes.POINTER(_Msg)), ctypes.POINTER(ctypes.POINTER(_Resp)), ctypes.c_void_p)
+
+class _Conv(ctypes.Structure):
+    _fields_ = [("conv", _CONV), ("data", ctypes.c_void_p)]
+
+def password(name, pw):
+    """True when it's this person's password."""
+    if not pw or "\0" in pw or len(pw) > 500:
+        return False
+    libc, pam = ctypes.CDLL(None), ctypes.CDLL("libpam.so.0")
+    libc.calloc.restype, libc.calloc.argtypes = ctypes.c_void_p, [ctypes.c_size_t, ctypes.c_size_t]
+    libc.strdup.restype, libc.strdup.argtypes = ctypes.c_void_p, [ctypes.c_char_p]
+    def talk(n, msgs, resp, _d):
+        r = libc.calloc(n, ctypes.sizeof(_Resp))
+        resp[0] = ctypes.cast(r, ctypes.POINTER(_Resp))
+        for i in range(n):
+            if msgs[i].contents.style in (1, 2):
+                resp[0][i].resp = libc.strdup(pw.encode())
+        return 0
+    h, conv = ctypes.c_void_p(), _Conv(_CONV(talk), None)
+    if pam.pam_start(b"doodle-bio", name.encode(), ctypes.byref(conv), ctypes.byref(h)) != 0:
+        return False
+    r = pam.pam_authenticate(h, 0x8000)                          # 0x8000: silent
+    if r == 0:
+        r = pam.pam_acct_mgmt(h, 0x8000)
+    pam.pam_end(h, r)
+    return r == 0
+
+# ---------------------------------------------------------------- the fingerprint sensor (fprintd)
+class Reader:
+    """fprintd over the system bus. Its signals arrive in the main loop and are handed to the thread that waits."""
+    N = "net.reactivated.Fprint"
+
+    def __init__(self):
+        self.bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+        self.path, self.said, self.sub, self.claimed = None, queue.Queue(), 0, False
+
+    def call(self, method, sig=None, *a, path=None, iface="Device", wait=15000):
+        r = self.bus.call_sync(self.N, path or self.path, f"{self.N}.{iface}", method, GLib.Variant(sig, a) if sig else None, None, Gio.DBusCallFlags.NONE, wait, None)
+        return r.unpack()
+
+    def device(self):
+        """The sensor: {"name", "stages", "swipe"}, or None."""
+        try:
+            self.path = self.call("GetDefaultDevice", path="/net/reactivated/Fprint/Manager", iface="Manager")[0]
+            p = self.bus.call_sync(self.N, self.path, "org.freedesktop.DBus.Properties", "GetAll", GLib.Variant("(s)", (f"{self.N}.Device",)), None, Gio.DBusCallFlags.NONE, 8000, None).unpack()[0]
+            return {"name": p.get("name", "Fingerprint sensor"), "swipe": p.get("scan-type") == "swipe", "stages": max(1, p.get("num-enroll-stages", 5))}
+        except GLib.Error:
+            self.path = None
+            return None
+
+    def fingers(self, name):
+        if not self.path and not self.device():
+            return []
+        try:
+            return self.call("ListEnrolledFingers", "(s)", name)[0]
+        except GLib.Error:
+            return []
+
+    def __enter__(self):
+        return self
+
+    def claim(self, name):
+        if not self.path and not self.device():
+            raise ValueError("There's no fingerprint sensor.")
+        self.sub = self.bus.signal_subscribe(self.N, f"{self.N}.Device", None, self.path, None, Gio.DBusSignalFlags.NONE,
+                                             lambda _c, _s, _p, _i, sig, v: self.said.put((sig, v.unpack())))
+        for i in range(8):                                       # right after waking up, or while another one lets go
+            try:
+                self.call("Claim", "(s)", name)
+                self.claimed = True
+                return
+            except GLib.Error as e:
+                if i == 7:
+                    raise ValueError("The fingerprint sensor is busy.") from e
+                time.sleep(.25)
+
+    def __exit__(self, *_a):
+        if self.claimed:
+            for m in ("VerifyStop", "EnrollStop", "Release"):
+                try:
+                    self.call(m, wait=4000)
+                except GLib.Error:
+                    pass
+        if self.sub:
+            self.bus.signal_unsubscribe(self.sub)
+
+    def forget(self, name, finger=None):
+        with self:
+            self.claim(name)
+            if finger:
+                self.call("DeleteEnrolledFinger", "(s)", finger)
+            else:
+                self.call("DeleteEnrolledFingers2")
+
+    def wait(self, stop):
+        while not stop.is_set():
+            try:
+                return self.said.get(timeout=.25)
+            except queue.Empty:
+                pass
+        raise Stop
+
+AGAIN = {"verify-retry-scan": "again", "verify-swipe-too-short": "short", "verify-finger-not-centered": "center", "verify-remove-and-retry": "lift",
+         "enroll-retry-scan": "again", "enroll-swipe-too-short": "short", "enroll-finger-not-centered": "center", "enroll-remove-and-retry": "lift"}
+
+def look_finger(uid, name, stop, out):
+    """Waits for the right finger for as long as it takes."""
+    broken = 0
+    while not stop.is_set():
+        try:
+            with Reader() as r:
+                r.claim(name)
+                while True:
+                    r.call("VerifyStart", "(s)", "any")
+                    while True:
+                        sig, v = r.wait(stop)
+                        if sig == "VerifyStatus":
+                            broken = 0
+                            if v[0] in AGAIN:
+                                out(hint=AGAIN[v[0]], by="finger")
+                            if v[1]:
+                                break
+                    r.call("VerifyStop")
+                    if v[0] == "verify-match":
+                        return True
+                    if v[0] == "verify-no-match":
+                        n = tries(uid, tries(uid) + 1)
+                        out(hint="no", by="finger", left=max(0, TRIES - n))
+                        if n >= TRIES:
+                            return False
+                    elif v[0] not in AGAIN:                      # the sensor went away or got stuck, e.g. while the computer slept
+                        raise ValueError(v[0])
+        except (GLib.Error, ValueError) as e:
+            broken += 1
+            log(f"bio: the sensor: {e}")
+            if broken > 5:
+                return None
+            stop.wait(broken)
+    raise Stop
+
+# ---------------------------------------------------------------- the camera (doodle-face)
+def eyes(q, stop, got):
+    """Runs doodle-face as its own account and hands on what it says. Returns the last line."""
+    def less():
+        if not ANY:
+            p = pwd.getpwnam("_doodle-face")
+            import grp
+            os.setgroups([grp.getgrnam(g).gr_gid for g in ("video",)])
+            os.setgid(p.pw_gid)
+            os.setuid(p.pw_uid)
+    env = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "HOME": "/nonexistent", "GST_REGISTRY": str(RUN / "face/gst.bin"), "OMP_NUM_THREADS": "4"}
+    if ANY:
+        env.update({k: v for k, v in os.environ.items() if k.startswith(("DOODLE_FACE", "PYTHON"))})
+    p = subprocess.Popen([FACE], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env, preexec_fn=less, cwd="/", start_new_session=True)
+    last, b = {"end": "no"}, b""
+    try:
+        p.stdin.write(json.dumps(q).encode() + b"\n")
+        p.stdin.close()
+        while True:
+            if stop.is_set():
+                raise Stop
+            if select.select([p.stdout], [], [], .25)[0]:
+                x = os.read(p.stdout.fileno(), 1 << 20)
+                if not x:
+                    return last
+                b += x
+                while b"\n" in b:
+                    l, b = b.split(b"\n", 1)
+                    last = json.loads(l)
+                    got(last)
+    finally:
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        p.wait()
+
+def cameras():
+    try:
+        return eyes({"do": "cameras"}, threading.Event(), lambda _l: None).get("cameras", [])
+    except (OSError, ValueError, KeyError):
+        return []
+
+# ---------------------------------------------------------------- what people can ask for
+def active(uid):
+    """Only who sits in front of the screen right now gets the sensor and the camera."""
+    if ANY:
+        return True
+    for f in Path("/run/systemd/seats").glob("*"):
+        try:
+            if f"ACTIVE_UID={uid}" in f.read_text().splitlines():
+                return True
+        except OSError:
+            pass
+    return False
+
+def person(uid):
+    """A real person's account: not the system's, not the guest's."""
+    try:
+        p = pwd.getpwuid(uid)
+    except KeyError:
+        return None
+    return p.pw_name if (ANY or 1000 <= uid < 60000) and p.pw_name not in ("guest", "kiosk") else None
+
+def state(uid, name, cams=True):
+    d, r = load(uid), Reader()
+    dev = r.device()
+    c = cameras() if cams else []
+    return {"finger": {"device": dev, "fingers": r.fingers(name) if dev else [], "use": d["finger"]},
+            "face": {"camera": bool(c), "ir": any(x["ir"] for x in c), "known": len(d["known"]), "known_ir": any(k["ir"] for k in d["known"]), "use": {"unlock": d["face"]["unlock"]}, "turn": d["face"]["turn"]},
+            "why": why(uid), "vault": uid in _vault}
+
+def ready(uid, name, purpose):
+    """What to look with: ["finger", "face"]."""
+    d, use = load(uid), "unlock" if purpose == "login" else purpose
+    out = ["finger"] if d["finger"][use] and Reader().fingers(name) else []
+    if use == "unlock" and d["face"]["unlock"] and d["known"]:
+        out.append("face")
+    return out
+
+def verify(uid, name, purpose, face, stop, out):
+    w, how = why(uid), ready(uid, name, purpose)
+    if purpose == "vault" and uid not in _vault:
+        how = []
+    if not how:
+        return {"end": "none"}
+    if w:
+        return {"end": "password", "why": w}
+    if not active(uid) and purpose != "login":
+        return {"end": "away"}
+    if how == ["face"] and not face:
+        return {"end": "rest", "with": how}
+    out(**{"with": how})
+    d, won, mine = load(uid), queue.Queue(), threading.Event()
+    def finger():
+        try:
+            r = look_finger(uid, name, mine, out)
+        except Stop:
+            r = None
+        won.put(("finger", r))
+    def seen():
+        r = None
+        try:
+            l = eyes({"do": "verify", "known": d["known"], "turn": d["face"]["turn"], "seconds": 15}, mine, lambda l: "hint" in l and out(hint=l["hint"], by="face"))
+            r = l.get("end") == "yes"
+            if not r:
+                out(hint="face-" + str(l.get("end", "no")), by="face")
+                if l.get("strong"):                              # somebody else was there, not just nobody
+                    tries(uid, tries(uid) + 1)
+        except (Stop, OSError, ValueError):
+            pass
+        won.put(("face", r))
+    ts = [threading.Thread(target=t, daemon=True) for t, on in ((finger, "finger" in how), (seen, face and "face" in how)) if on]
+    for t in ts:
+        t.start()
+    left, res = len(ts), None
+    try:
+        while left and not res:
+            if stop.is_set():
+                raise Stop
+            try:
+                by, r = won.get(timeout=.2)
+            except queue.Empty:
+                continue
+            left -= 1
+            if r:
+                res = by
+    finally:
+        mine.set()
+        for t in ts:
+            t.join(8)
+    if not res:
+        return {"end": "password", "why": "tries"} if why(uid) else {"end": "rest", "with": how}
+    tries(uid, 0)
+    yes(uid, purpose)
+    log(f"bio: {purpose} for {name} by {res}")
+    return {"end": "yes", "by": res, **({"key": _vault[uid]} if purpose == "vault" else {})}
+
+def typed(uid, q):
+    k = _keys.get(str(q.get("key", "")))
+    if not k or k[0] != uid or k[1] < time.monotonic():
+        raise ValueError("Type your password first.")
+
+def alone(fn, stop):
+    """One look at a time. A new one ends the one before: the lock screen over a question, for example."""
+    with _lock:
+        old = dict(_job)
+        done = threading.Event()
+        _job.update(stop=stop, done=done)
+    if old["stop"]:
+        old["stop"].taken = True
+        old["stop"].set()
+        old["done"].wait(12)
+    try:
+        return fn()
+    finally:
+        done.set()
+        with _lock:
+            if _job["done"] is done:
+                _job.update(stop=None, done=None)
+
+def _peer_identity(c):
+    """Returns (uid, is_ask, is_doodled) verified with SO_PEERCRED + pidfd so recycled PIDs can't spoof callers."""
+    pid, uid, _gid = struct.unpack("3i", c.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+    if ANY:
+        return uid, True, True
+    pfd = -1
+    try:
+        pfd = struct.unpack("i", c.getsockopt(socket.SOL_SOCKET, 77, 4))[0]  # SO_PEERPIDFD
+    except OSError:
+        try:
+            pfd = os.pidfd_open(pid)
+        except (AttributeError, OSError):
+            pfd = -1
+    try:
+        exe = os.readlink(f"/proc/{pid}/exe").removesuffix(" (deleted)")
+        cmd = [a.decode("utf-8", "replace") for a in Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0") if a]
+        if pfd >= 0:
+            signal.pidfd_send_signal(pfd, 0)
+    except OSError:
+        return uid, False, False
+    finally:
+        if pfd >= 0:
+            os.close(pfd)
+    is_py = os.path.dirname(exe) == "/usr/bin" and os.path.basename(exe).startswith("python3")
+    is_ask = is_py and any(a == "/usr/lib/doodle/ask" for a in cmd[1:4])
+    is_doodled = is_py and any(a.endswith("/doodled.py") or a == "doodled.py" for a in cmd[1:4])
+    return uid, is_ask, is_doodled
+
+def handle(uid, q, stop, out, is_ask=True, is_doodled=True):
+    do = q.get("do")
+    name = person(uid)
+    if do == "verify" and q.get("purpose") == "login":           # the login screen asks for somebody else
+        if uid != 0 and uid != pwd.getpwnam(os.environ.get("DOODLE_BIO_GREETER", "_greetd")).pw_uid:
+            raise ValueError("Only the login screen can do that.")
+        uid = pwd.getpwnam(str(q.get("user", ""))).pw_uid
+        name = person(uid)
+        return alone(lambda: verify(uid, name, "login", bool(q.get("face")), stop, out), stop) if name else {"end": "none"}
+    if not name:
+        raise ValueError("This account can't use it.")
+    if do == "state":
+        return {"end": "ok", **state(uid, name)}
+    if do == "ready":                                            # quick, without the camera: is it worth mentioning?
+        p = q.get("purpose") if q.get("purpose") in PURPOSES else "unlock"
+        h = ready(uid, name, p)
+        return {"end": "ok", "with": h if p != "vault" or uid in _vault else [], "why": why(uid)}
+    if do == "verify" and q.get("purpose") in PURPOSES:
+        if q["purpose"] == "admin" and not is_ask:
+            raise ValueError("Only the permission prompt can check for admin.")
+        if q["purpose"] == "vault" and not is_doodled:
+            raise ValueError("Only Passwords can unlock the vault.")
+        return alone(lambda: verify(uid, name, q["purpose"], bool(q.get("face")), stop, out), stop)
+    if do == "typed":                                            # the lock screen or permission prompt was opened with the password
+        if not (is_doodled or is_ask):
+            raise ValueError("Not allowed.")
+        tries(uid, 0)
+        return {"end": "ok"}
+    if do == "password":
+        with _lock:                                              # one after the other, so guessing doesn't get faster
+            ok = password(name, str(q.get("password", "")))
+            if not ok:
+                time.sleep(1)
+                raise ValueError("That password isn't right.")
+        k = secrets.token_urlsafe(18)
+        _keys[k] = (uid, time.monotonic() + KEY)
+        (RUN / "known" / str(uid)).touch()
+        tries(uid, 0)
+        return {"end": "ok", "key": k}
+    if do == "keep":                                             # Passwords is open: its key waits here, in memory only
+        if not is_doodled:
+            raise ValueError("Not allowed.")
+        s = str(q.get("secret", ""))
+        if len(base64.b64decode(s)) != 32:
+            raise ValueError("Wrong key")
+        if "finger" in ready(uid, name, "vault"):
+            _vault[uid] = s
+        return {"end": "ok"}
+    if do == "drop":
+        if not is_doodled:
+            raise ValueError("Not allowed.")
+        _vault.pop(uid, None)
+        return {"end": "ok"}
+    if do in ("set", "finger-add", "finger-remove", "face-add", "face-remove"):
+        typed(uid, q)
+        d = load(uid)
+        if do == "set":
+            for k in ("finger", "face"):
+                d[k].update({x: bool(v) for x, v in q.get(k, {}).items() if x in d[k]})
+            save(uid, d)
+            if not d["finger"]["vault"]:
+                _vault.pop(uid, None)
+        elif do == "finger-remove":
+            f = q.get("finger")
+            if f not in FINGERS:
+                raise ValueError("Unknown finger")
+            alone(lambda: Reader().forget(name, f), stop)
+        elif do == "face-remove":
+            d["known"] = []
+            save(uid, d)
+        elif do == "finger-add":
+            return alone(lambda: add_finger(uid, name, q.get("finger"), stop, out), stop)
+        elif do == "face-add":
+            return alone(lambda: add_face(uid, bool(q.get("more")), stop, out), stop)
+        return {"end": "ok"}
+    raise ValueError("Unknown")
+
+def add_finger(uid, name, finger, stop, out):
+    if finger not in FINGERS:
+        raise ValueError("Unknown finger")
+    r = Reader()
+    dev = r.device()
+    if not dev:
+        raise ValueError("There's no fingerprint sensor.")
+    if finger in r.fingers(name):
+        Reader().forget(name, finger)
+    with r:
+        r.claim(name)
+        note_fingers(uid, name)
+        r.call("EnrollStart", "(s)", finger)
+        n = 0
+        out(stage=0, of=dev["stages"])
+        while True:
+            sig, v = r.wait(stop)
+            if sig != "EnrollStatus":
+                continue
+            if v[0] == "enroll-stage-passed":
+                n += 1
+                out(stage=min(n, dev["stages"]), of=dev["stages"])
+            elif v[0] in AGAIN:
+                out(hint=AGAIN[v[0]])
+            if v[1]:
+                break
+        if v[0] == "enroll-completed":
+            save(uid, load(uid))
+            return {"end": "yes"}
+        raise ValueError({"enroll-data-full": "The sensor is full. Remove a finger first.", "enroll-duplicate": "This finger is saved already.",
+                          "enroll-disconnected": "The sensor was disconnected."}.get(v[0], "That didn't work. Try again."))
+
+def add_face(uid, more, stop, out):
+    r = eyes({"do": "enroll"}, stop, lambda l: "end" not in l and out(**{k: l[k] for k in ("step", "of", "todo", "picture", "hint") if k in l}))
+    if r.get("end") != "yes":
+        raise ValueError({"no-camera": "There's no camera that works here.", "busy": "Another app is using the camera. Close it first.",
+                          "time": "That took too long. Try again."}.get(r.get("end"), "That didn't work. Try again with more light."))
+    d = load(uid)
+    d["known"] = (([k for k in d["known"] if k["ir"] == r["ir"]][:8] if more else []) + r["known"])
+    save(uid, d)
+    return {"end": "yes", "ir": r["ir"]}
+
+# ---------------------------------------------------------------- the door
+def one(c):
+    stop, talk = threading.Event(), threading.Lock()
+    stop.taken = False
+    with _lock:
+        _seen["open"] += 1
+    def out(**k):
+        try:
+            with talk:
+                c.sendall(json.dumps(k).encode() + b"\n")
+        except OSError:
+            stop.set()
+    def gone():
+        """The other side closed: stop looking."""
+        while not stop.is_set():
+            try:
+                if select.select([c], [], [], .5)[0] and not c.recv(4096):
+                    stop.set()
+            except (OSError, ValueError):
+                stop.set()
+    try:
+        c.settimeout(30)
+        uid, is_ask, is_doodled = _peer_identity(c)
+        b = b""
+        while not b.endswith(b"\n") and len(b) < 20_000:
+            x = c.recv(8192)
+            if not x:
+                return
+            b += x
+        threading.Thread(target=gone, daemon=True).start()
+        try:
+            r = handle(uid, json.loads(b), stop, out, is_ask=is_ask, is_doodled=is_doodled)
+        except Stop:
+            r = {"end": "taken" if stop.taken else "stopped"}
+        except ValueError as e:
+            r = {"end": "error", "error": str(e)}
+        except (KeyError, TypeError, AttributeError, GLib.Error, OSError) as e:
+            log(f"bio: {type(e).__name__}: {e}")
+            r = {"end": "error", "error": "That didn't work."}
+        out(**r)
+    except OSError:
+        pass
+    finally:
+        stop.set()
+        c.close()
+        with _lock:
+            _seen["open"] -= 1
+            _seen["at"] = time.monotonic()
+
+def main():
+    for d in ("yes", "known", "tries"):
+        (RUN / d).mkdir(parents=True, exist_ok=True, mode=0o700)
+        os.chmod(RUN / d, 0o700)
+    (RUN / "face").mkdir(exist_ok=True)
+    if not ANY:
+        shutil.chown(RUN / "face", "_doodle-face", "_doodle-face")
+    if os.environ.get("LISTEN_FDS") == "1":                      # systemd holds the door and starts us when somebody knocks
+        s = socket.socket(fileno=3)
+    else:
+        Path(SOCK).unlink(missing_ok=True)
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.bind(SOCK)
+        os.chmod(SOCK, 0o666)
+        s.listen(16)
+    loop = GLib.MainLoop()
+    def accept():
+        while True:
+            c, _ = s.accept()
+            threading.Thread(target=one, args=(c,), daemon=True).start()
+    def idle():
+        with _lock:
+            if not _seen["open"] and not _vault and time.monotonic() - _seen["at"] > IDLE and os.environ.get("LISTEN_FDS") == "1":
+                loop.quit()
+        return True
+    threading.Thread(target=accept, daemon=True).start()
+    threading.Thread(target=tidy, daemon=True).start()
+    GLib.timeout_add_seconds(15, idle)
+    loop.run()
+
+if __name__ == "__main__":
+    sys.exit(main())

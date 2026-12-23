@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Older Versions
+Comment=Files as they were an hour, a day or a week ago, and files that were deleted
+Exec=doodle-app versions
+Icon=doodle-versions
+Categories=Utility;System;
+Keywords=restore;undo;deleted;history;time;version;lost;recover;
+StartupWMClass=org.doodleos.Versions
+StartupNotify=true

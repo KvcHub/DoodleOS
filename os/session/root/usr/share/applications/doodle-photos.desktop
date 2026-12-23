@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Photos
+Comment=Your pictures by date, albums, small edits, and search by what's in them. All on this computer
+Exec=doodle-app photos
+Icon=doodle-photos
+Categories=Graphics;Photography;Viewer;
+Keywords=pictures;images;gallery;album;crop;rotate;edit;videos;memories;camera;
+StartupWMClass=org.doodleos.Photos
+StartupNotify=true

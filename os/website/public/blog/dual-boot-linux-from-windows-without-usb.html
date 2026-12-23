@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How to Dual-Boot Linux From Windows Without a USB Stick · DoodleOS Blog</title>
+<meta name="description" content="Install DoodleOS alongside Windows 10 or 11 with zero USB sticks using from-windows.ps1 — automatic BitLocker pause, live ETA, and RAM boot.">
+<meta name="theme-color" content="#F2F1E6">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="canonical" href="%%SITE%%/blog/dual-boot-linux-from-windows-without-usb.html">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/blog/blog.css">
+<link rel="stylesheet" href="/spotlight.css">
+<script src="/js/doodle.js" defer></script>
+</head>
+<body>
+<div class="blog-prog" id="prog" aria-hidden="true"></div>
+<header class="top"><div class="wrap"><a class="brand" href="/"><img src="/img/logo.svg" alt="" width="34" height="34">DoodleOS</a><nav aria-label="Site"><a href="/docs/">Docs</a><a href="/blog/" aria-current="true">Blog</a><a href="/hardware">Hardware</a><a href="%%CLOUD%%/">Account</a><a href="%%DEV%%/" class="ext">Developers</a></nav><a class="btn sun small" href="/#download">Download</a></div></header>
+<main id="main" class="art-wrap">
+  <a class="art-back" href="/blog/">← Back to Blog</a>
+  <header class="art-head">
+    <span class="eyebrow">For Everyone · Switching from Windows</span>
+    <h1>How to Dual-Boot Linux From Windows Without a USB Stick</h1>
+    <div class="art-meta"><span>4 min read</span><span>·</span><span>No USB needed</span></div>
+  </header>
+  <article class="art-body">
+    <p class="lead-p">Most Linux guides start with “find an 8 GB USB drive and download Rufus.” If you don’t have a spare stick handy, DoodleOS includes a PowerShell helper (<code>from-windows.ps1</code>) that sets up a safe dual-boot straight from Windows 10 or 11 — with Secure Boot left on.</p>
+
+    <h2>What you need</h2>
+    <ul>
+      <li>A UEFI PC or laptop (most computers made in the last 10 years)</li>
+      <li>At least <strong>6 GB of RAM</strong> (the installer runs from memory so your disk is free)</li>
+      <li>Free space on <code>C:</code> (about 9 GB for the start-up partition, plus whatever space you give DoodleOS — default 64 GB, minimum 30 GB)</li>
+    </ul>
+
+    <h2>Step-by-step</h2>
+    <ol>
+      <li>Download <code>from-windows.ps1</code> from <a href="%%FILES%%" target="_blank" rel="noopener">DoodleOS’s GitHub releases</a>.</li>
+      <li>Open PowerShell and run:
+        <pre><code>powershell -ExecutionPolicy Bypass -File from-windows.ps1</code></pre>
+      </li>
+      <li>It elevates to Administrator automatically, asks <strong>Keep Windows next to DoodleOS? [y/N]</strong>, and lets you choose how many GB to reserve (or pass <code>-KeepWindows -RoomGB 80</code>).</li>
+      <li>Watch the 5-step progress bar download the ISO for your CPU (<code>amd64</code> or <code>arm64</code>), show live MB/s speed and ETA, verify its SHA-256 checksum, pause BitLocker for 2 restarts, and create the temporary 4.5 GB start-up partition.</li>
+      <li>Restart when prompted. The DoodleOS installer boots from memory — choose <strong>Install alongside Windows</strong> and confirm.</li>
+    </ol>
+
+    <h2>Can I undo it?</h2>
+    <p>Nothing on your Windows partition is erased when you choose <strong>Install alongside Windows</strong>. Every time you turn on the PC, you can pick either DoodleOS or Windows. Afterwards, the installer removes its own temporary 4.5 GB partition, and you can extend <code>C:</code> back in Windows Disk Management anytime.</p>
+
+    <h2>More help</h2>
+    <p>Read the full <a href="/docs/install">Install guide</a> or <a href="/#download">download DoodleOS</a> today.</p>
+  </article>
+</main>
+<footer><div class="wrap"><div><a class="brand" href="/"><img src="/img/logo.svg" alt="" width="30" height="30">DoodleOS</a><p class="about">A friendly, free operating system built on Debian 13.</p></div><div><h4>Get it</h4><ul><li><a href="/#download">Download</a></li><li><a href="/docs/install">Install guide</a></li><li><a href="/hardware">Hardware</a></li><li><a href="/press">Press &amp; creator kit</a></li></ul></div><div><h4>Learn</h4><ul><li><a href="/docs/">Documentation</a></li><li><a href="/blog/">Blog</a></li><li><a href="%%SOURCE%%" target="_blank" rel="noopener">GitHub</a></li></ul></div></div></footer>
+<script src="/blog/blog.js" defer></script>
+</body>
+</html>

@@ -3,7 +3,7 @@ import { $, api, on, ic, esc, fmtBytes, followLook, host } from '../../ui/kit.js
 followLook();
 
 const STEPS = ['welcome', 'region', 'account', 'disk', 'summary', 'progress', 'done'];
-let at = 0, info = null, disks = null, err = '';
+let at = 0, info = null, disks = null, err = '', unlocking = false;
 const P = { locale: 'en_US.UTF-8', layout: 'us', variant: '', timezone: 'UTC', full: '', name: '', host: '', pw: '', pw2: '', autologin: false,
   disk: null, mode: 'erase', encrypt: false, samepw: true, pass: '', touchedName: false, touchedHost: false };
 
@@ -14,19 +14,24 @@ const strength = p => Math.min(4, (p.length >= 8) + (p.length >= 12) + (/[A-Z]/.
 const disk = () => disks?.find(d => d.path === P.disk);
 const passphrase = () => (P.samepw ? P.pw : P.pass);
 
+const RESERVED = new Set(['root', 'user', 'guest', 'kiosk', 'doodle', 'daemon', 'bin', 'sys', 'sync', 'games', 'man', 'lp', 'mail', 'news', 'uucp', 'proxy', 'www-data', 'backup', 'list', 'irc', 'nobody', '_apt', '_greetd', '_doodle-face', 'messagebus', 'sshd', 'avahi', 'saned', 'colord', 'polkitd', 'flatpak', 'clamav', 'tss']);
+
 function check(step) {
   if (step === 'account') {
     if (!P.full.trim()) return 'Enter your name.';
+    if (/[:,\r\n\0]/.test(P.full)) return 'Names can’t contain : or ,';
     if (!/^[a-z_][a-z0-9_-]{0,31}$/.test(P.name)) return 'Usernames use lowercase letters and numbers, and start with a letter.';
-    if (['root', 'user', 'daemon', 'bin', 'sys', 'nobody'].includes(P.name)) return 'That username is reserved. Pick another.';
+    if (RESERVED.has(P.name)) return 'That username is reserved. Pick another.';
     if (!/^[A-Za-z0-9][A-Za-z0-9-]{0,62}$/.test(P.host)) return 'Computer names use letters, numbers and dashes.';
     if (P.pw.length < 4) return 'Choose a password with at least 4 characters.';
+    if (/[\x00-\x1f]/.test(P.pw)) return 'That password has a character that can’t be typed at login.';
     if (P.pw !== P.pw2) return 'The passwords don’t match.';
   }
   if (step === 'disk') {
     if (!P.disk) return 'Choose where to install.';
     if (P.mode === 'free' && disk().free < info.min_bytes) return 'There isn’t enough free space on this disk.';
     if (P.encrypt && passphrase().length < 8) return 'The encryption password needs at least 8 characters.';
+    if (P.encrypt && /[\x00-\x1f]/.test(passphrase())) return 'That encryption password has a character that can’t be typed at start-up.';
   }
   return '';
 }
@@ -57,9 +62,13 @@ const VIEW = {
 
   disk: () => {
     if (!disks) return `<h1>Where should it go?</h1><p class="lead"><span class="spin"></span> Looking at your disks…</p>`;
+    const L = info.locked_live_disk;
+    const unlock = L ? `<div class="unlock"><span class="lbl"><b>${esc(L.name)}</b> <span class="muted">${fmtBytes(L.size)}</span>${disks.length ? '<small>DoodleOS started from a partition on your internal drive, so the drive is currently in use. Restart into memory mode to unlock and install onto it.</small>' : `<small>${esc(L.kind)}</small>`}</span>
+      <button class="btn primary" id="unlock" ${unlocking ? 'disabled' : ''}>${unlocking ? '<span class="spin"></span> Restarting…' : 'Restart &amp; unlock disk'}</button></div>` : '';
+    if (!disks.length && L) return `<h1>Your drive is in use</h1><p class="lead">DoodleOS started from a partition on your internal drive, so the drive is currently in use. Restart into memory mode to unlock and install onto it.</p>${unlock}`;
     if (!disks.length) return `<h1>No disk found</h1><p class="lead">There’s no disk with at least ${fmtBytes(info.min_bytes)} to install on. The drive you started from can’t be used.</p>`;
     const d = disk(), other = d?.systems.join(' and ');
-    return `<h1>Where should it go?</h1><p class="lead">Choose a disk, then choose what happens to what’s on it.</p>
+    return `<h1>Where should it go?</h1><p class="lead">Choose a disk, then choose what happens to what’s on it.</p>${unlock}
     <div class="choices" role="radiogroup" aria-label="Disk">${disks.map(x => `<button class="disk" role="radio" data-disk="${esc(x.path)}" aria-checked="${x.path === P.disk}">${ic('disk')}
       <span class="lbl"><b>${esc(x.name)}</b> <span class="muted">${fmtBytes(x.size)}</span><small>${esc(x.kind)}${x.systems.length ? ` · has ${esc(x.systems.join(', '))}` : x.parts.length ? ' · has files on it' : ' · empty'}${x.removable ? ' · removable' : ''}</small></span></button>`).join('')}</div>
     ${d ? `<div class="modes" role="radiogroup" aria-label="Install type">
@@ -119,6 +128,9 @@ async function go(d) {
   }
   if (s === 'progress' && d > 0) { at = STEPS.indexOf('summary'); return draw(); }   // try again
   if (s === 'done') return api('install/restart', {});
+  if (d > 0 && s === 'welcome' && !P.tzTouched) api('install/info').then(x => {     // the internet may have told where this is by now
+    if (x.guess_tz && !P.tzTouched && info.timezones.includes(x.guess_tz) && P.timezone !== x.guess_tz) { P.timezone = x.guess_tz; if (STEPS[at] === 'region') draw(); }
+  }).catch(() => {});
   if (d > 0 && s === 'region' && !disks) api('install/disks').then(x => { disks = x; if (!P.disk && x.length) pick(x.find(y => !y.removable) || x[0]); draw(); }).catch(e => { disks = []; err = e.message; draw(); });
   at = Math.max(0, Math.min(STEPS.length - 1, at + d));
   draw();
@@ -131,6 +143,10 @@ $('#back').onclick = () => go(-1);
 $('#step').addEventListener('click', e => {
   const t = e.target.closest('button'); if (!t) return;
   if (t.id === 'try') return host({ type: 'close' });
+  if (t.id === 'unlock') {
+    unlocking = true; err = ''; draw();
+    return api('install/unlock', {}).catch(e => { unlocking = false; err = e.message; draw(); });
+  }
   if (t.dataset.disk) { pick(disks.find(d => d.path === t.dataset.disk)); err = ''; draw(); }
   if (t.dataset.mode) { P.mode = t.dataset.mode; err = ''; draw(); }
 });
@@ -147,7 +163,7 @@ $('#step').addEventListener('change', e => {
   const id = e.target.id, v = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
   if (id === 'lang') P.locale = v;
   if (id === 'layout') { P.layout = v; api('sys/region', { action: 'layout', value: v }).catch(() => {}); }   // so the test field types in that layout
-  if (id === 'tz') P.timezone = v;
+  if (id === 'tz') { P.timezone = v; P.tzTouched = true; }
   if (id === 'autologin') P.autologin = v;
   if (id === 'encrypt' || id === 'samepw') { P[id] = v; draw(); }
 });

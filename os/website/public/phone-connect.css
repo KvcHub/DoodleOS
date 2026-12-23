@@ -1,0 +1,44 @@
+/* Doodle Phone Connect: the app's page and its help page. Uses style.css's palette and type. */
+.pc-hero{display:grid;grid-template-columns:1.1fr .9fr;gap:56px;align-items:center;padding:64px 0 40px}
+.pc-hero h1{font-size:clamp(42px,6vw,72px);margin:14px 0 18px}
+.pc-hero .lead{margin-bottom:28px}
+.pc-cta{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.pc-when{margin-top:18px;color:var(--soft);font-size:15px}
+.pc-open{display:none}@media (pointer:coarse) and (max-width:700px){.pc-open{display:inline-flex}.pc-get{display:none}}
+.pc-steps{list-style:none;counter-reset:s;margin:28px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.pc-steps li{counter-increment:s;background:var(--sun);border-radius:var(--r);padding:26px 28px 30px}.pc-steps li::before{content:counter(s);display:block;font:640 54px/1 var(--f-head);margin-bottom:22px}.pc-steps b{display:block;font:640 23px/1.2 var(--f-head);letter-spacing:-.01em;margin-bottom:8px}.pc-steps p{margin:0}
+.pc-phone{justify-self:center;width:min(300px,78vw);border-radius:46px;padding:9px;background:var(--olive);box-shadow:var(--sh),0 40px 80px -30px rgba(64,58,27,.55)}
+.pc-phone img{width:100%;height:auto;border-radius:38px}
+.pc-sec{padding:56px 0}
+.pc-sec>h2{margin-bottom:12px}.pc-sec>.lead{margin-bottom:32px}
+.pc-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.pc-card{background:var(--card);border-radius:var(--r);padding:26px}
+.pc-card .ic{display:block;height:46px;margin-bottom:18px}
+.pc-card .ic svg{width:46px;height:46px;stroke-width:1.6}
+.pc-card h3{margin-bottom:8px}.pc-card p{color:var(--soft)}
+.pc-shots{display:flex;gap:22px;overflow-x:auto;padding:8px 4px 26px;scroll-snap-type:x mandatory}
+.pc-shots figure{margin:0;flex:none;width:236px;scroll-snap-align:start}
+.pc-shots .pc-phone{width:236px;border-radius:38px;padding:7px}.pc-shots .pc-phone img{border-radius:31px}
+.pc-shots figcaption{text-align:center;margin-top:12px;font-weight:600}
+.pc-private{background:var(--olive);color:var(--paper);border-radius:32px;padding:48px;display:grid;grid-template-columns:1fr 1fr;gap:40px}
+.pc-private h2{color:var(--sun)}.pc-private ul{margin:0;padding-left:20px}.pc-private li{margin:6px 0}.pc-private a{color:var(--cream)}
+.pc-need{display:grid;grid-template-columns:repeat(2,1fr);gap:18px}
+.pc-help{max-width:828px;padding-top:56px;padding-bottom:72px}
+.pc-help h1{font-size:clamp(38px,5vw,60px);margin:14px 0 16px}
+.pc-help h2{font-size:clamp(26px,3vw,34px);margin:48px 0 14px}
+.pc-help h2.m0{margin:0}
+.pc-help ol,.pc-help ul{padding-left:22px}.pc-help li{margin:8px 0}
+.pc-help details{background:var(--card);border-radius:20px;padding:18px 22px;margin:10px 0}
+.pc-help summary{display:flex;align-items:center;justify-content:space-between;gap:14px;font-weight:600;cursor:pointer;list-style:none}.pc-help summary::-webkit-details-marker{display:none}.pc-help summary::after{content:"";flex:none;width:20px;height:20px;background:var(--olive);-webkit-mask:var(--i-fold) center/contain no-repeat;mask:var(--i-fold) center/contain no-repeat;transition:transform .25s}.pc-help [open]>summary::after{transform:rotate(-180deg)}.pc-help details p,.pc-help details ul{margin-top:10px;color:var(--soft)}
+.pc-help .pc-ask{background:var(--cream);border-radius:24px;padding:28px;margin-top:40px}
+.pc-help .pc-ask p{margin:8px 0 18px}.pc-ask .btn{margin:0 8px 8px 0}
+@media (max-width:860px){.pc-steps{grid-template-columns:1fr}.pc-steps li{display:grid;grid-template-columns:52px 1fr;column-gap:12px;padding:22px 24px}.pc-steps li::before{grid-row:span 2;font-size:44px}.pc-hero,.pc-private,.pc-need{grid-template-columns:1fr}.pc-grid{grid-template-columns:1fr 1fr}.pc-hero{padding-top:36px}.pc-private{padding:32px}}
+@media (max-width:560px){.pc-grid{grid-template-columns:1fr}}
+.pc-help .pc-known{background:var(--card);border-radius:22px;padding:22px 26px}.pc-help .pc-known p{margin:6px 0}
+.pc-help .pc-small{font-size:15px;color:var(--soft)}
+.pc-help .pc-quote{background:var(--card);border-radius:22px;padding:20px 24px}
+.pc-help .pc-facts{width:100%;border-collapse:collapse}.pc-help .pc-facts th,.pc-help .pc-facts td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}.pc-help .pc-facts th{width:150px;white-space:nowrap}
+.pc-help .pc-assets{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}
+.pc-help .pc-asset{display:flex;flex-direction:column;gap:8px;background:var(--card);border-radius:16px;padding:12px;text-decoration:none;color:inherit;font-weight:600;font-size:15px}
+.pc-help .pc-asset img{width:100%;height:140px;object-fit:contain;background:var(--paper);border-radius:10px}
+@media(max-width:600px){.pc-help .pc-facts th{white-space:normal;width:96px}}

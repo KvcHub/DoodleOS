@@ -73,7 +73,9 @@ def identify(pid, pidfd):
         return None
     if not same_process(pidfd):                                 # read first, then check: a recycled pid fails here
         return None
-    if len(argv) < 4 or not os.path.basename(exe).startswith("python3") or argv[1] not in RUN_BINS or argv[2] != "--host":
+    exe_clean = exe.removesuffix(" (deleted)")
+    valid_py = (os.path.dirname(exe_clean) == "/usr/bin" and os.path.basename(exe_clean).startswith("python3")) or exe_clean in (sys.executable, os.path.realpath(sys.executable))
+    if len(argv) < 4 or not valid_py or argv[1] not in RUN_BINS or argv[2] != "--host":
         return None
     app_id = argv[3]
     if not pkg.ID_RE.fullmatch(app_id):

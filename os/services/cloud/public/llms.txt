@@ -1,0 +1,12 @@
+# Doodle Account (DoodleOS)
+
+> The web side of DoodleOS (https://doodleos.kvchub.com/), a free desktop operating system built on Debian 13. People sign in with the same Doodle Account they use in DoodleOS Settings. Passwords never reach the server: the browser turns them into keys, and family messages are locked before they are sent.
+
+- [Doodle Account](https://doodleos-cloud.kvchub.com/): sign in, see which devices are signed in, sign them out.
+- [Family](https://doodleos-cloud.kvchub.com/family/): parents see and change a child's DoodleOS computer from any phone or browser: screen time per day, bedtime, which apps are allowed, block adult websites, pause the computer, more time, answer requests, send a message. Changes to a computer that is asleep happen when it wakes up. The child's computer is connected once with a code from "Add a child's computer"; on the child's computer: Settings › Family › This is my child's computer.
+- [Find and lock](https://doodleos-cloud.kvchub.com/lock/): lock a lost DoodleOS computer and show a message on its screen. Signed in, every computer with Remote Lock on is listed; without an account, the code from Settings › Remote Lock works.
+- [Doodle Drop](https://doodleos-cloud.kvchub.com/drop/): send a file between any two devices with a code. The receiver says yes before anything is saved.
+- [Help somebody](https://doodleos-cloud.kvchub.com/help/): see and control someone's screen after they read you the code from Settings › Remote Help.
+- [Developer](https://doodleos-cloud.kvchub.com/publish/): developers turn on developer mode on their Doodle Account, then send a signed and notarized .doodle file (made with `doodle pack` and `doodle-sdk notarize` from the DoodleOS SDK) for review, choose its license (MIT, Apache 2.0, GPL 3, MPL 2.0, BSD, public domain, all rights reserved, or their own), and see downloads, ratings and reviews. Each app's signature and contents are checked before it's listed, usually within about 20 minutes.
+
+The Doodle Account has no email address and no name: only a user name. Make one on a DoodleOS computer in Settings › Doodle Account.

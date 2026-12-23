@@ -3,7 +3,7 @@
 # Runs as root on Debian 13. On an ARM machine the amd64 parts are built in an amd64 chroot, which runs
 # through Rosetta (Apple-silicon VMs) or qemu-user (anywhere else, slower).
 #   sudo build/build-all.sh [arm64|amd64|all]        → out/doodleos-<release>-<arch>.iso
-#   sudo build/build-all.sh engine amd64              only the AI engine package
+#   sudo build/build-all.sh engine amd64              only the AI and speech engine packages
 #   sudo build/build-all.sh packages                  the packages for both architectures, no ISOs: enough for an update
 #   KEEP_CORE=1 …                                     reuse core-program packages already in OUT
 set -euo pipefail
@@ -63,16 +63,17 @@ unmount_chroot() {
 }
 
 for a in $arches; do
-  if ! ls "$OUT"/doodleos-llama_*_"$a".deb >/dev/null 2>&1; then
-    echo "== AI engine ($a)"
+  for e in llama whisper labwc; do                            # the AI engine, the one that hears speech, the window manager
+    ls "$OUT"/doodleos-${e}_*_"$a".deb >/dev/null 2>&1 && continue
+    echo "== $e engine ($a)"
     if [ "$a" = "$HOST" ]; then
-      bash "$OS/packaging/build-llama.sh" "$OUT"
+      bash "$OS/packaging/build-$e.sh" "$OUT"
     else
       foreign_chroot "$a"
-      chroot "$CHROOT" /bin/bash -c "apt-get update -q >/dev/null && DOODLE_VERSION=$DOODLE_VERSION bash /src/packaging/build-llama.sh /out"
+      chroot "$CHROOT" /bin/bash -c "apt-get update -q >/dev/null && DOODLE_VERSION=$DOODLE_VERSION bash /src/packaging/build-$e.sh /out"
       unmount_chroot "$a"
     fi
-  fi
+  done
   [ -n "$ENGINE_ONLY" ] && continue
   if [ -n "${KEEP_CORE:-}" ] && ls "$OUT"/doodleos-core_*_"$a".deb >/dev/null 2>&1; then
     echo "== core programs ($a): kept (KEEP_CORE)"

@@ -1,4 +1,4 @@
-// Themes: colour, wallpaper and icons made by others, and sharing your own. A page in the App Store and in the Doodle Store.
+// Themes: colour, wallpaper and icons made by others, and sharing your own. A page in the App Store.
 import { $, $$, api, esc, ic } from '../../ui/kit.js';
 
 export const asData = file => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(new Error('That file can’t be read.')); r.readAsDataURL(file); });

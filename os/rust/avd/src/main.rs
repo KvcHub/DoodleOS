@@ -228,6 +228,7 @@ struct Av {
     state_file: PathBuf,
     quarantine: PathBuf,
     state: Mutex<Value>,
+    save_lock: Mutex<()>,
     scanning: AtomicBool,
     cancel: AtomicBool,
     done: AtomicU64,
@@ -240,6 +241,7 @@ struct Av {
 
 impl Av {
     fn save(&self, st: &Value) {
+        let _g = self.save_lock.lock().unwrap();
         let _ = write_json(&self.state_file, st);
     }
 
@@ -360,15 +362,27 @@ impl Av {
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let _ = std::fs::set_permissions(&self.quarantine, std::fs::Permissions::from_mode(0o700));
         let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
-        let mode = std::fs::symlink_metadata(p).map(|m| m.mode() & 0o777).unwrap_or(0o644);
-        let (size, sum) = match vault::seal(p, &dir) {
+        let lmeta = std::fs::symlink_metadata(p).ok();
+        let is_link = lmeta.as_ref().map(|m| m.file_type().is_symlink()).unwrap_or(false);
+        let real = if is_link { std::fs::canonicalize(p).ok() } else { None };
+        let src = real.as_deref().unwrap_or(p);
+        let mode = std::fs::metadata(src).map(|m| m.mode() & 0o777).unwrap_or(0o644);
+        let (size, sum) = match vault::seal(src, &dir) {
             Ok(r) => r,
             Err(e) => {
                 let _ = vault::erase(&dir);
                 return Err(e.to_string());
             }
         };
-        if let Err(e) = vault::shred(p, false) {
+        if is_link {
+            let _ = std::fs::remove_file(p);
+            if let Some(ref target) = real {
+                let my_uid = unsafe { libc::geteuid() };
+                if std::fs::symlink_metadata(target).map(|m| m.uid() == my_uid && m.file_type().is_file()).unwrap_or(false) {
+                    let _ = vault::shred(target, false);
+                }
+            }
+        } else if let Err(e) = vault::shred(p, false) {
             let _ = vault::erase(&dir);
             return Err(e.to_string());
         }
@@ -840,6 +854,7 @@ fn main() {
         state_file,
         quarantine,
         state: Mutex::new(state),
+        save_lock: Mutex::new(()),
         scanning: AtomicBool::new(false),
         cancel: AtomicBool::new(false),
         done: AtomicU64::new(0),

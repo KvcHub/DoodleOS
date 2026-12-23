@@ -2,6 +2,7 @@
 StartLimitIntervalSec=30
 StartLimitBurst=5
 Description=DoodleRunner (on-device AI; the model loads only when used)
+# doodled restarts this when it starts again, because it then has a new token.
 PartOf=graphical-session.target doodle-session.target
 After=doodled.service
 

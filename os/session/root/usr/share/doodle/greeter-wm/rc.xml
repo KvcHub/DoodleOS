@@ -1,0 +1,9 @@
+<?xml version="1.0"?>
+<!-- The login screen: one window that fills the screen. Saying something about keys and the mouse also takes away every
+     usual one (a terminal, the menu on the right button): none of that belongs here. -->
+<labwc_config>
+  <core><decoration>client</decoration><gap>0</gap></core>
+  <keyboard><keybind key="A-F4"><action name="None"/></keybind></keyboard>
+  <mouse><context name="Client"><mousebind button="Left" action="Press"><action name="Focus"/><action name="Raise"/></mousebind></context></mouse>
+  <windowRules><windowRule identifier="*" serverDecoration="no"/></windowRules>
+</labwc_config>

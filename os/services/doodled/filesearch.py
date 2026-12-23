@@ -238,6 +238,10 @@ def _run_index(meaning, skip):
         _state["running"] = False
         _counts()
         store.broadcast({"type": "filesearch", "state": dict(_state)})
+        for f in done:
+            f()
+
+done = []                          # who wants to know that the index is fresh (smart folders)
 
 def _stop():
     p = _proc
@@ -310,7 +314,10 @@ def find(q, meaning=True, limit=10):
                         v = embed([q])[0]
                         score = m @ v
                         top = np.argsort(-score)[:30]
-                        floor = max(0.45, float(score[top[0]]) - 0.16)
+                        # Any two texts are a bit alike. A real hit stands far out from this index's usual level; with few pieces
+                        # there is no usual level yet, so a fixed one is used.
+                        usual = float(score.mean() + 5.5 * score.std()) if len(ids) >= 300 else 0.62
+                        floor = max(usual, float(score[top[0]]) - 0.09)
                         add([ids[k] for k in top if score[k] >= floor], "meaning", 1.2)
                 except (OSError, ValueError, ImportError) as e:
                     print(f"filesearch: {type(e).__name__}: {e}", flush=True)

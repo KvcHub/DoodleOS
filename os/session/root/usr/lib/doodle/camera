@@ -1,0 +1,353 @@
+#!/usr/bin/python3
+"""Doodle Camera: takes the picture of the webcam, or of a phone, changes it, and offers it to apps as a camera of its own
+(a PipeWire video source). doodled starts it (camera.py); settings come as lines of JSON on stdin, news goes out on stdout.
+
+The phone only needs its browser: it opens a page from this computer (the QR code in Settings) that sends pictures back over
+HTTPS. The address has a secret in it that changes every time. Nothing is saved, and nothing leaves the network."""
+import datetime as dt
+import http.server
+import json
+import os
+import re
+import secrets
+import ssl
+import sys
+import threading
+import time
+from pathlib import Path
+
+import gi
+import numpy as np
+gi.require_version("Gst", "1.0")
+gi.require_version("GstApp", "1.0")
+from gi.repository import Gst, GstApp  # noqa: E402,F401
+from pwcamera import Camera  # noqa: E402
+
+PORT = 17175
+RUN = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "doodle"
+SMALL = (320, 180)
+cfg = {"source": "webcam", "device": None, "mirror": True, "zoom": 1.0, "brightness": 0, "contrast": 0, "look": "none", "background": "none", "size": "720p"}
+new = threading.Event()
+Gst.init(None)
+
+def say(**k):
+    print(json.dumps(k), flush=True)
+
+def size():
+    return (1280, 720) if cfg["size"] == "720p" else (640, 360)
+
+# ---------------------------------------------------------------- where the picture comes from
+class Source:
+    def __init__(self, kind, device):
+        self.kind, self.device, self.frame, self.at, self.size, self.error = kind, device, None, 0.0, size(), ""
+        w, h = self.size
+        if kind == "webcam":
+            head = f"v4l2src device={device or '/dev/video0'} do-timestamp=true ! capsfilter caps=\"image/jpeg,width={w},height={h};video/x-raw,width={w},height={h};image/jpeg;video/x-raw\" ! decodebin"
+        elif kind == "test":
+            head = f"videotestsrc is-live=true pattern={device or 'ball'} ! video/x-raw,width={w},height={h},framerate=30/1"
+        else:
+            head = "appsrc name=in is-live=true format=time do-timestamp=true max-buffers=2 leaky-type=downstream caps=image/jpeg,framerate=0/1 ! jpegdec"
+        self.p = Gst.parse_launch(head + " ! queue max-size-buffers=2 leaky=downstream ! " + ("" if kind == "phone" else "videorate drop-only=true max-rate=30 ! ") + "videoconvert ! videocrop name=crop ! videoscale add-borders=true ! videobalance name=bal ! videoconvert ! "
+                                  f"video/x-raw,format=RGB,width={w},height={h},pixel-aspect-ratio=1/1 ! appsink name=out max-buffers=1 drop=true sync=false emit-signals=true")
+        self.inp, self.crop, self.bal = self.p.get_by_name("in"), self.p.get_by_name("crop"), self.p.get_by_name("bal")
+        self.p.get_by_name("out").connect("new-sample", self.got)
+        self.zoomed = None
+        self.tune()
+        self.p.set_state(Gst.State.PLAYING)
+        threading.Thread(target=self.watch, daemon=True).start()
+
+    def watch(self):
+        m = self.p.get_bus().timed_pop_filtered(Gst.CLOCK_TIME_NONE, Gst.MessageType.ERROR | Gst.MessageType.EOS)
+        if m and m.type == Gst.MessageType.ERROR and self.kind != "phone":
+            t = m.parse_error()[0].message
+            self.error = "Another app is using the camera. Close it, or choose Doodle Camera there." if "busy" in t.lower() else "The camera stopped: " + t
+            say(error=self.error)
+
+    def tune(self):
+        """Changes that need no restart."""
+        self.bal.set_property("brightness", max(-1, min(cfg["brightness"] / 200, 1)))
+        self.bal.set_property("contrast", max(0, min(1 + cfg["contrast"] / 100, 2)))
+        self.bal.set_property("saturation", 0.0 if cfg["look"] == "bw" else 1.35 if cfg["look"] == "vivid" else 1.0)
+
+    def zoom(self, caps):
+        t = caps.to_string()
+        w, h = (int(re.search(k + r"=\(int\)(\d+)", t)[1]) for k in ("width", "height"))
+        z = max(1.0, min(float(cfg["zoom"]), 4.0))
+        if (w, h, z) != self.zoomed:
+            self.zoomed = (w, h, z)
+            dx, dy = int(w * (1 - 1 / z) / 2), int(h * (1 - 1 / z) / 2)
+            for k, v in (("left", dx), ("right", dx), ("top", dy), ("bottom", dy)):
+                self.crop.set_property(k, v)
+
+    def got(self, sink):
+        s = sink.emit("pull-sample")
+        b = s.get_buffer()
+        w, h = self.size
+        ok, m = b.map(Gst.MapFlags.READ)
+        if ok:
+            stride = m.size // h
+            a = np.frombuffer(m.data, np.uint8, stride * h).reshape(h, stride)[:, :w * 3].reshape(h, w, 3)
+            self.frame, self.at = a.copy(), time.monotonic()
+            b.unmap(m)
+        c = self.crop.get_static_pad("sink").get_current_caps()
+        if c:
+            self.zoom(c)
+        return Gst.FlowReturn.OK
+
+    def push(self, jpeg):
+        self.inp.emit("push-buffer", Gst.Buffer.new_wrapped(jpeg))
+
+    def stop(self):
+        self.p.set_state(Gst.State.NULL)
+
+# ---------------------------------------------------------------- what happens to it
+def lerp(n, m):
+    """Positions for making n things into m: (left, right, how much of the right)."""
+    x = np.clip((np.arange(m) + .5) * n / m - .5, 0, n - 1)
+    i = np.floor(x).astype(np.int32)
+    return i, np.minimum(i + 1, n - 1), (x - i).astype(np.float32)
+
+def grow(a, h, w, _c={}):
+    """A small picture made bigger, smoothly."""
+    k = (a.shape[0], a.shape[1], h, w)
+    if k not in _c:
+        _c[k] = lerp(a.shape[0], h), lerp(a.shape[1], w)
+    (r0, r1, rt), (c0, c1, ct) = _c[k]
+    e = (slice(None),) + (None,) * (a.ndim - 1)
+    a = a[r0] * (1 - rt[e]) + a[r1] * rt[e]
+    e = (None, slice(None)) + (None,) * (a.ndim - 2)
+    return a[:, c0] * (1 - ct[e]) + a[:, c1] * ct[e]
+
+def box(a, n):
+    """Every point becomes the average of its neighbourhood, n to each side."""
+    for ax in (0, 1):
+        p = [(0, 0)] * a.ndim
+        p[ax] = (n + 1, n)
+        c = np.cumsum(np.pad(a, p, mode="edge"), axis=ax, dtype=np.float32)
+        hi, lo = [slice(None)] * a.ndim, [slice(None)] * a.ndim
+        hi[ax], lo[ax] = slice(2 * n + 1, None), slice(None, -(2 * n + 1))
+        a = (c[tuple(hi)] - c[tuple(lo)]) / (2 * n + 1)
+    return a
+
+class Person:
+    """Where the person is in the picture (0 … 1 for every point), by a small model that runs on this computer."""
+    def __init__(self):
+        import onnxruntime as ort
+        o = ort.SessionOptions()
+        o.intra_op_num_threads = 2
+        self.s = ort.InferenceSession("/usr/share/doodle/camera/person.onnx", o, providers=["CPUExecutionProvider"])
+        i = self.s.get_inputs()[0]
+        self.name, self.first = i.name, i.shape[1] == 3          # channels first or last
+        self.last = None
+
+    def find(self, a):
+        h, w = a.shape[:2]
+        s = a[(np.arange(144) * h // 144)[:, None], np.arange(256) * w // 256].astype(np.float32) / 255
+        x = (s.transpose(2, 0, 1) if self.first else s)[None]
+        m = np.squeeze(self.s.run(None, {self.name: x})[0]).reshape(144, 256).astype(np.float32)
+        if self.last is not None:                               # calmer edges: some of the last picture's answer
+            m = m * .7 + self.last * .3
+        self.last = m
+        return np.clip((box(m, 1) - .35) / .4, 0, 1)
+
+WARM, COOL = [np.clip(np.arange(256) * f, 0, 255).astype(np.uint8) for f in (1.08, 1.0, .88)], [np.clip(np.arange(256) * f, 0, 255).astype(np.uint8) for f in (.9, 1.0, 1.1)]
+COLORS = {"dark": (38, 35, 22), "light": (242, 241, 230), "yellow": (245, 230, 54), "green": (0, 177, 64)}
+person = None
+
+def change(a):
+    global person
+    if cfg["mirror"]:
+        a = a[:, ::-1]
+    if cfg["background"] != "none":
+        try:
+            person = person or Person()
+            h, w = a.shape[:2]
+            m = grow(person.find(a), h, w)[..., None]
+            if cfg["background"] in COLORS:
+                bg = np.array(COLORS[cfg["background"]], np.float32)
+            else:
+                k = 8
+                s = a[:h // k * k, :w // k * k].reshape(h // k, k, w // k, k, 3).mean((1, 3), dtype=np.float32)
+                # the person is left out of the blur, so no halo of them shows around the edge
+                sm = box(1 - grow(person.last, h // k, w // k), 1)[..., None] + .02
+                n = 3 if cfg["background"] == "blur" else 7
+                bg = grow(box(box(s * sm, n), n) / box(box(sm, n), n), h, w)
+            a = (a * m + bg * (1 - m)).astype(np.uint8)
+        except Exception as e:
+            cfg["background"] = "none"
+            say(error=f"The background can't be changed on this computer ({type(e).__name__}).")
+    if cfg["look"] in ("warm", "cool"):
+        t = WARM if cfg["look"] == "warm" else COOL
+        a = np.stack([t[i][a[..., i]] for i in range(3)], -1)
+    return a
+
+# ---------------------------------------------------------------- the phone
+PAGE = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Doodle Camera</title><style>
+*{box-sizing:border-box}body{margin:0;background:#1C1A0C;color:#F2F1E6;font:17px/1.45 -apple-system,system-ui,sans-serif;min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:20px;text-align:center}
+video{width:100%;max-width:720px;border-radius:18px;background:#000;display:none}button{font:600 17px/1 inherit;border:0;border-radius:14px;padding:16px 24px;background:#F5E636;color:#403A1B}.q{background:#37321a;color:#F2F1E6}
+#s{min-height:26px}.row{display:none;gap:12px}h1{font-size:24px;margin:0}</style></head><body><h1>Use this phone as a camera</h1><video id="v" playsinline muted autoplay></video><div id="s">Your computer sees the picture. Nobody else does, and nothing is saved.</div>
+<button id="go">Start the camera</button><div class="row" id="r"><button class="q" id="flip">Other side</button><button class="q" id="end">Stop</button></div><script>
+const $=i=>document.getElementById(i),c=document.createElement('canvas');let st=null,face='user',on=false,busy=0,bad=0,lock=null;
+async function open(){if(st)st.getTracks().forEach(t=>t.stop());st=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:face,width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30}}});$('v').srcObject=st;$('v').style.transform=face==='user'?'scaleX(-1)':'';await $('v').play()}
+function tell(t){$('s').textContent=t}
+async function send(){if(!on)return;setTimeout(send,33);if(busy>1||!$('v').videoWidth)return;const v=$('v'),w=1280,h=720,k=Math.max(w/v.videoWidth,h/v.videoHeight),up=v.videoHeight>v.videoWidth,f=up?Math.min(w/v.videoWidth,h/v.videoHeight):k;
+c.width=w;c.height=h;const x=c.getContext('2d');x.fillStyle='#000';x.fillRect(0,0,w,h);x.drawImage(v,(w-v.videoWidth*f)/2,(h-v.videoHeight*f)/2,v.videoWidth*f,v.videoHeight*f);busy++;
+c.toBlob(async b=>{try{const r=await fetch(location.pathname+'/frame',{method:'POST',body:b});if(!r.ok)throw 0;bad=0;tell('Your computer sees this now. Turn the phone sideways for a wide picture.')}catch(e){if(++bad>15)tell('The computer doesn\\u2019t answer. Is the camera still on there?')}busy--},'image/jpeg',.72)}
+$('go').onclick=async()=>{try{tell('Starting\\u2026');await open();on=true;$('go').style.display='none';$('v').style.display='block';$('r').style.display='flex';send();try{lock=await navigator.wakeLock.request('screen')}catch(e){}}catch(e){tell(e.name==='NotAllowedError'?'The browser wasn\\u2019t allowed to use the camera. Load the page again and tap Allow.':'The camera didn\\u2019t start: '+e.message)}};
+$('flip').onclick=async()=>{face=face==='user'?'environment':'user';try{await open()}catch(e){tell('There\\u2019s no other camera.')}};
+$('end').onclick=()=>{on=false;st&&st.getTracks().forEach(t=>t.stop());lock&&lock.release();$('v').style.display='none';$('r').style.display='none';$('go').style.display='';tell('Stopped.');fetch(location.pathname+'/bye',{method:'POST'}).catch(()=>{})};
+</script></body></html>"""
+
+def certificate():
+    f = Path.home() / ".local/share/doodle/camera.pem"
+    if not f.exists():
+        from cryptography import x509
+        from cryptography.hazmat.primitives import hashes, serialization as ser
+        from cryptography.hazmat.primitives.asymmetric import ec
+        key, now = ec.generate_private_key(ec.SECP256R1()), dt.datetime.now(dt.timezone.utc)
+        n = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "Doodle Camera")])
+        c = x509.CertificateBuilder().subject_name(n).issuer_name(n).public_key(key.public_key()).serial_number(x509.random_serial_number()).not_valid_before(now - dt.timedelta(2)).not_valid_after(now + dt.timedelta(800)) \
+            .add_extension(x509.SubjectAlternativeName([x509.DNSName("doodle-camera.local")]), False).add_extension(x509.ExtendedKeyUsage([x509.ExtendedKeyUsageOID.SERVER_AUTH]), False).sign(key, hashes.SHA256())
+        f.parent.mkdir(parents=True, exist_ok=True)
+        with os.fdopen(os.open(f, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600), "wb") as o:
+            o.write(key.private_bytes(ser.Encoding.PEM, ser.PrivateFormat.PKCS8, ser.NoEncryption()) + c.public_bytes(ser.Encoding.PEM))
+    return str(f)
+
+class Phone(http.server.ThreadingHTTPServer):
+    daemon_threads = True
+    def __init__(self):
+        self.key = secrets.token_urlsafe(12)
+        super().__init__(("0.0.0.0", PORT), Hand)
+        x = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        x.load_cert_chain(certificate())
+        self.tls = x
+        threading.Thread(target=self.serve_forever, daemon=True).start()
+
+    def finish_request(self, request, client_address):      # the handshake happens in the request's own thread: a slow one blocks nobody
+        request.settimeout(15)
+        with self.tls.wrap_socket(request, server_side=True) as s:
+            super().finish_request(s, client_address)
+
+    def handle_error(self, *_):
+        pass
+
+class Hand(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    def log_message(self, *a):
+        pass
+
+    def back(self, code, body=b"", kind="text/plain"):
+        self.send_response(code)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Content-Type", kind)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def mine(self, tail=""):
+        return secrets.compare_digest(self.path, f"/{self.server.key}{tail}")
+
+    def do_GET(self):
+        self.back(200, PAGE.encode(), "text/html; charset=utf-8") if self.mine() else self.back(404)
+
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        if n > 3_000_000:
+            self.close_connection = True
+            return self.back(413)
+        b = self.rfile.read(n)
+        if self.mine("/frame") and b[:2] == b"\xff\xd8":
+            s = state["src"]
+            if s and s.kind == "phone":
+                s.push(b)
+            return self.back(200)
+        if self.mine("/bye"):
+            return self.back(200)
+        self.back(404)
+
+# ---------------------------------------------------------------- the whole thing
+state = {"src": None, "phone": None}
+
+def listen():
+    for line in sys.stdin:
+        try:
+            d = json.loads(line)
+        except ValueError:
+            continue
+        cfg.update({k: v for k, v in d.items() if k in cfg})
+        new.set()
+    os._exit(0)                                             # doodled went away
+
+def card(w, h):
+    """A calm dark picture while there's nothing to show."""
+    a = np.empty((h, w, 3), np.uint8)
+    a[:] = (28, 26, 12)
+    y, x = np.ogrid[:h, :w]
+    a[(y - h / 2) ** 2 + (x - w / 2) ** 2 < (h / 9) ** 2] = (245, 230, 54)
+    return a
+
+def main():
+    threading.Thread(target=listen, daemon=True).start()
+    new.wait(5)
+    out, have, last, count, since, told, shown, tried = None, None, 0.0, 0, time.monotonic(), None, 0.0, 0.0
+    while True:
+        want = (cfg["source"], cfg["device"], cfg["size"])
+        if new.is_set() or have is None:
+            new.clear()
+            if want != have:
+                if state["src"]:
+                    state["src"].stop()
+                if not out or out.size != size():
+                    if out:
+                        out.stop()
+                    out = Camera(*size())
+                if cfg["source"] == "phone" and not state["phone"]:
+                    try:
+                        state["phone"] = Phone()
+                        say(phone_key=state["phone"].key, port=PORT)
+                    except OSError:
+                        say(error="The phone can't connect: another program uses its door (17175).")
+                try:
+                    state["src"] = Source(cfg["source"], cfg["device"])
+                except Exception as e:
+                    state["src"] = None
+                    say(error=f"The camera can't start: {e}")
+                have = want
+            elif state["src"]:
+                state["src"].tune()
+        if out.broken() and time.monotonic() - tried > 2:      # PipeWire started again: so do we
+            tried = time.monotonic()
+            out.stop()
+            out = Camera(*size())
+        s, t = state["src"], time.monotonic()
+        live = bool(s and s.frame is not None and t - s.at < 2)
+        a = s.frame if live else None
+        if a is None or s.at != last:
+            if live:
+                last = s.at
+                a = change(a)
+                count += 1
+            else:
+                a = card(*out.size)
+            out.show(a)
+            if t - shown > .09:                             # the little picture in Settings
+                shown = t
+                h, w = a.shape[:2]
+                tmp = RUN / "camera.rgb.tmp"
+                try:
+                    with os.fdopen(os.open(tmp, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600), "wb") as f:
+                        f.write(a[(np.arange(SMALL[1]) * h // SMALL[1])[:, None], np.arange(SMALL[0]) * w // SMALL[0]].tobytes())
+                    os.replace(tmp, RUN / "camera.rgb")
+                except OSError:
+                    pass
+        if t - since > 2:
+            st = (live, round(count / (t - since)))
+            if st != told:
+                told = st
+                say(live=live, fps=st[1])
+            count, since = 0, t
+        time.sleep(max(0.002, .031 - (time.monotonic() - t)) if not live else .004)
+
+if __name__ == "__main__":
+    main()

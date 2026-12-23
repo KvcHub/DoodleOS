@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Print & Scan
+Comment=Scan paper and set up printers
+Exec=doodle-app scanner
+Icon=doodle-scanner
+Categories=Utility;Office;
+Keywords=scanner;scan;printer;print;document;paper;pdf;
+StartupWMClass=org.doodleos.Scanner
+StartupNotify=true

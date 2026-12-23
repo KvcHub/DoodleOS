@@ -12,6 +12,7 @@ import os
 import re
 import sys
 import time
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -29,9 +30,26 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk, WebKit  # noqa: E402
 APPS = {  # name: (title, width, height, mode)
     "settings": ("Settings", 1000, 700, "window"),
     "store": ("App Store", 1080, 740, "window"),
-    "doodlestore": ("Doodle Store", 1080, 740, "window"),
     "installer": ("Install", 900, 760, "maximized"),
     "setup": ("Welcome", 900, 700, "fullscreen"),
+    "calendar": ("Calendar", 1060, 720, "window"),
+    "pad": ("Doodle Pad", 1120, 760, "window"),
+    "passwords": ("Passwords", 920, 640, "window"),
+    "phone": ("Phone", 1040, 720, "window"),
+    "maps": ("Maps", 1080, 740, "window"),
+    "scanner": ("Print & Scan", 940, 680, "window"),
+    "mover": ("Bring Your Things", 900, 720, "window"),
+    "photos": ("Photos", 1140, 760, "window"),
+    "pdf": ("PDF", 1200, 820, "window"),
+    "archive": ("Archives", 920, 700, "window"),
+    "jobs": ("Jobs", 940, 720, "window"),
+    "versions": ("Older Versions", 980, 680, "window"),
+    "whatsnew": ("What’s New", 900, 660, "window"),
+    "trim": ("Trim Video", 960, 660, "window"),
+    "notes": ("Notes", 900, 640, "window"),
+    "clock": ("Clock", 760, 560, "window"),
+    "weather": ("Weather", 760, 560, "window"),
+    "music": ("Music", 960, 660, "window"),
 }
 RUN = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")) / "doodle"
 DEBUG = os.environ.get("DOODLE_SHELL_DEBUG") == "1"
@@ -74,6 +92,8 @@ class App(Adw.Application):
         args = cmd.get_arguments()[1:]
         os.environ.pop("GDK_DEBUG", None)
         page = (args[1] if len(args) > 1 else "").lstrip("#")    # "appearance" and "#appearance" both work
+        if page.startswith("/"):                                 # a file (Calendar opens .ics)
+            page = urllib.parse.quote(page)
         if not self.win:
             self.build(page)
         elif page:
@@ -84,9 +104,9 @@ class App(Adw.Application):
     def build(self, page):
         title, w, h, mode = APPS[self.name]
         # Native dialogs and buttons in DoodleOS yellow, like the pages themselves
-        css = Gtk.CssProvider()
-        css.load_from_string(":root{--accent-bg-color:%s;--accent-fg-color:#403A1B}" % accent())
-        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        self.css = Gtk.CssProvider()
+        self.paint(Adw.StyleManager.get_default().get_dark())
+        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), self.css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self.win = Adw.ApplicationWindow(application=self, title=title, default_width=w, default_height=h)
         ucm = WebKit.UserContentManager()
         ucm.register_script_message_handler("doodle", None)
@@ -114,8 +134,27 @@ class App(Adw.Application):
             self.win.set_content(tv)
             if mode == "maximized":
                 self.win.maximize()
-        # Closing setup early is fine: it asks again next login until it's finished.
-        self.win.connect("close-request", lambda *_: False)
+        # Closing setup early is fine: it asks again next login until it's finished. A page with unsaved changes asks first.
+        self.unsaved = False
+        self.view.connect("web-process-terminated", lambda *_: setattr(self, "unsaved", False))
+        self.win.connect("close-request", self.on_close)
+
+    def on_close(self, _win):
+        if self.name == "passwords" and not self.unsaved:            # Passwords locks when its window closes (unless set otherwise)
+            try:
+                urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{self.port}/api/passwords", data=b'{"action":"closed"}', method="POST",
+                                       headers={"Authorization": "Bearer " + self.token, "Content-Type": "application/json"}), timeout=3).close()
+            except OSError:
+                pass
+        if self.unsaved:
+            self.view.evaluate_javascript("dispatchEvent(new Event('doodle-close'))", -1, None, None, None, None, None)
+        return self.unsaved
+
+    def paint(self, dark):
+        """The frame and the native dialogs in the colours of the pages (shell/ui/kit.css)."""
+        win, ink, raised = ("#242110", "#F2F1E6", "#2d2914") if dark else ("#FBFAF4", "#403A1B", "#ffffff")
+        self.css.load_from_string(f":root{{--accent-bg-color:{accent()};--accent-fg-color:#403A1B;--window-bg-color:{win};--window-fg-color:{ink};--headerbar-bg-color:{win};--headerbar-fg-color:{ink};"
+                                  f"--headerbar-backdrop-color:{win};--dialog-bg-color:{win};--dialog-fg-color:{ink};--popover-bg-color:{raised};--popover-fg-color:{ink}}}")
 
     @staticmethod
     def editable_menu(menu):
@@ -142,7 +181,14 @@ class App(Adw.Application):
             self.view.load_uri(f"{self.base}/auth?t={self.token}&next={urllib.request.quote(nxt, safe='/')}")
         elif msg.get("type") == "ready" and msg.get("title"):
             self.win.set_title(msg["title"])
+        elif msg.get("type") == "look":                    # changed while this window was open: the title bar goes with the page
+            Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_DARK if msg.get("dark") else Adw.ColorScheme.FORCE_LIGHT)
+            self.paint(bool(msg.get("dark")))
+        elif msg.get("type") == "unsaved":
+            self.unsaved = bool(msg.get("on"))
         elif msg.get("type") == "close":
+            if msg.get("sure"):
+                self.unsaved = False
             self.win.close()
 
     def on_script_dialog(self, _view, dialog):
@@ -199,9 +245,19 @@ class App(Adw.Application):
                 return True
         return False
 
+def _is_live() -> bool:
+    if os.path.isdir("/run/live/medium") or os.path.exists("/run/live/overlay"):
+        return True
+    try:
+        return "boot=live" in Path("/proc/cmdline").read_text().split()
+    except OSError:
+        return False
+
 def main():
     if len(sys.argv) < 2 or sys.argv[1] not in APPS:
         sys.exit("usage: doodle-app {" + ",".join(APPS) + "} [page]")
+    if sys.argv[1] == "installer" and os.environ.get("DOODLE_DEV") != "1" and not _is_live():
+        sys.exit("DoodleOS is already installed on this computer.")
     GLib.set_prgname(f"doodle-{sys.argv[1]}")          # window app_id, so the dock can match it to doodle-<name>.desktop
     sys.exit(App(sys.argv[1]).run(sys.argv))
 

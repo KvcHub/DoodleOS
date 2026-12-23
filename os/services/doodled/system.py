@@ -43,7 +43,12 @@ def quiet(*args, **kw):
 
 def admin(*args, inp=None, timeout=600):
     """Run doodle-admin as root. polkit asks for the password (remembered for a few minutes)."""
-    return sh("pkexec", "/usr/lib/doodle/doodle-admin", *args, inp=inp, timeout=timeout)
+    try:
+        return sh("pkexec", "/usr/lib/doodle/doodle-admin", *args, inp=inp, timeout=timeout)
+    except Exception as e:
+        if re.search(r"Request dismissed|Not authorized", str(e)):
+            raise type(e)("Nothing was changed, because the password wasn’t given.") from None
+        raise
 
 def nm_split(line):
     return [p.replace("\\:", ":").replace("\\\\", "\\") for p in re.split(r"(?<!\\):", line)]
@@ -186,10 +191,16 @@ def bt_act(a, x):
     elif a == "scan":
         job("bt-scan", lambda: quiet("bluetoothctl", "--timeout", "12", "scan", "on", timeout=20))
     elif a == "connect":
-        if not any(d["mac"] == mac and d["paired"] for d in bt_get()["devices"]):
-            sh("bluetoothctl", "--timeout", "20", "pair", mac, timeout=30)
-            quiet("bluetoothctl", "trust", mac)
-        sh("bluetoothctl", "--timeout", "15", "connect", mac, timeout=25)
+        try:
+            if not any(d["mac"] == mac and d["paired"] for d in bt_get()["devices"]):
+                sh("bluetoothctl", "--timeout", "20", "pair", mac, timeout=30)
+                quiet("bluetoothctl", "trust", mac)
+            sh("bluetoothctl", "--timeout", "15", "connect", mac, timeout=25)
+        except Fail as e:
+            msg = str(e)
+            if "org.bluez" in msg or "Failed to" in msg or "took too long" in msg:
+                raise Fail("Couldn’t connect. Make sure the device is turned on, nearby, and ready to pair.") from None
+            raise
     elif a == "disconnect":
         sh("bluetoothctl", "disconnect", mac)
     elif a == "forget":
@@ -214,19 +225,64 @@ def sound_get():
                 if e.get("key") in ("default.audio.sink", "default.audio.source"):
                     v = e.get("value")
                     defaults[e["key"]] = v.get("name") if isinstance(v, dict) else v
-    outs, ins = [], []
+    outs, ins, streams = [], [], {}
     for o in dump:
         p = (o.get("info") or {}).get("props") or {}
         cls = p.get("media.class")
+        if cls == "Stream/Output/Audio" and p.get("media.role") != "event":
+            a = stream_app(p)
+            streams.setdefault(a["key"], {**a, "ids": []})["ids"].append(o["id"])
         if cls in ("Audio/Sink", "Audio/Source") and not p.get("node.name", "").endswith(".monitor"):
             d = {"id": o["id"], "name": p.get("node.description") or p.get("node.nick") or p.get("node.name"),
                  "default": p.get("node.name") in defaults.values()}
             (outs if cls == "Audio/Sink" else ins).append(d)
     v, m = _vol("@DEFAULT_AUDIO_SINK@")
     iv, im = _vol("@DEFAULT_AUDIO_SOURCE@")
-    return {"outputs": outs, "inputs": ins, "volume": v, "muted": m, "in_volume": iv, "in_muted": im}
+    for a in streams.values():
+        a["volume"], a["muted"] = _vol(str(a["ids"][0]))
+    return {"startup": startup_sound()[0], "outputs": outs, "inputs": ins, "volume": v, "muted": m, "in_volume": iv, "in_muted": im, "apps": sorted(streams.values(), key=lambda a: a["name"].lower())}
+
+START = Path("/var/lib/doodle/sound/state")                # "1 40 0": on, as loud as now, not muted. Read by /usr/lib/doodle/startup-sound
+def startup_sound():
+    try:
+        a, b, c = START.read_text().split()[:3]
+        return a != "0", int(b), c == "1"
+    except (OSError, ValueError):
+        return True, None, False
+
+def keep_sound(v, m, on=None):
+    """The start-up sound plays before anybody is logged in, so it looks here how loud it may be."""
+    old = startup_sound()
+    if not v and not m and "Volume" not in quiet("wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@", timeout=3):
+        v, m = (0.4 if old[1] is None else old[1] / 100), old[2]      # no sound at the moment says nothing about the next start
+    new = (old[0] if on is None else bool(on), max(0, min(150, round((v or 0) * 100))), bool(m))
+    if new == old:
+        return True
+    try:
+        t = START.with_name(f".{os.getuid()}")
+        t.write_text(" ".join(str(int(x)) for x in new) + "\n")
+        t.chmod(0o644)
+        t.replace(START)
+        return True
+    except OSError:
+        return False
+
+def stream_app(p):
+    """Which app is playing: its name and icon from its start button when there is one, else what it calls itself."""
+    import apps
+    ids = [str(p.get(k) or "") for k in ("pipewire.access.portal.app_id", "application.id", "application.icon_name", "application.process.binary", "application.name", "node.name")]
+    low = {i.lower().removesuffix(".desktop") for i in ids if i}
+    a = next((x for x in apps.all_apps() if x["id"][:-8].lower() in low or x["name"].lower() in low or os.path.basename(x.get("bin") or "-").lower() in low), None)
+    name = a["name"] if a else (p.get("application.name") or p.get("node.description") or p.get("media.name") or "An app")
+    return {"key": a["id"] if a else str(name), "name": str(name)[:60], "icon": a["icon"] if a else ""}
 
 def sound_act(a, x):
+    if a in ("app_volume", "app_mute"):                 # one app's own volume; WirePlumber remembers it for the next time
+        for i in [int(i) for i in (x.get("ids") or [])][:16]:
+            if a == "app_volume":
+                quiet("wpctl", "set-volume", str(i), f"{max(0.0, min(float(x['value']), 1.5)):.2f}")
+            quiet("wpctl", "set-mute", str(i), "1" if a == "app_mute" and x.get("on") else "0")
+        return sound_get()
     tgt = "@DEFAULT_AUDIO_SOURCE@" if x.get("input") else "@DEFAULT_AUDIO_SINK@"
     if a == "volume":
         sh("wpctl", "set-volume", "-l", "1.5", tgt, f"{max(0.0, min(float(x['value']), 1.5)):.2f}")
@@ -236,6 +292,9 @@ def sound_act(a, x):
         sh("wpctl", "set-mute", tgt, "toggle" if "on" not in x else ("1" if x["on"] else "0"))
     elif a == "default":
         sh("wpctl", "set-default", str(int(x["id"])))
+    elif a == "startup":
+        if not keep_sound(*_vol(tgt), on=x.get("on")):
+            raise Fail("This account may not change that. Ask somebody who looks after this computer.")
     return sound_get()
 
 # ---------------------------------------------------------------- Displays
@@ -268,6 +327,9 @@ def display_act(a, x):
             raise Fail("bad output name")
         args = ["wlr-randr", "--output", name]
         if x.get("enabled") is False:
+            cur_outs = display_get().get("outputs") or []
+            if cur_outs and not any(o.get("enabled") and o.get("name") != name for o in cur_outs):
+                raise Fail("At least one screen has to stay on.")
             args.append("--off")
         else:
             args.append("--on")
@@ -381,7 +443,7 @@ def input_get():
             "touchpad" in quiet("sh", "-c", "cat /sys/class/input/*/device/name").lower())}
 
 def input_act(a, x):
-    keys = ("natural_scroll", "tap_to_click", "pointer_speed", "repeat_rate", "repeat_delay")
+    keys = ("natural_scroll", "tap_to_click", "gestures", "pointer_speed", "repeat_rate", "repeat_delay")
     store.update("input", {k: x[k] for k in keys if k in x})
     session.labwc()
     return input_get()
@@ -393,6 +455,8 @@ def users_get():
     users = []
     for l in quiet("getent", "passwd").splitlines():
         p = l.split(":")
+        if p[0] in ("guest", "kiosk") and os.path.exists(f"/etc/doodleos/{p[0]}.account"):
+            continue                       # they have their own switches (guests.py)
         if len(p) > 6 and 1000 <= int(p[2]) < 60000 and not p[6].endswith(("nologin", "false")):
             users.append({"name": p[0], "full": p[4].split(",")[0] or p[0], "admin": p[0] in admins, "me": p[0] == me,
                           "avatar": os.path.exists(os.path.join(p[5], ".face"))})
@@ -402,6 +466,14 @@ def users_act(a, x):
     name = x.get("name", "")
     if name and not re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", name):
         raise Fail("Usernames use lowercase letters, numbers, - and _")
+    if a in ("add", "password"):
+        pw = str(x.get("password", ""))
+        if len(pw) < 4 or any(ord(c) < 32 for c in pw):
+            raise Fail("Choose a password with at least 4 characters.")
+    if a in ("add", "fullname"):
+        full = str(x.get("full", name))
+        if any(c in full for c in ":,\n\r\0"):
+            raise Fail("Names can’t contain : or ,")
     if a == "add":
         admin("user-add", name, x.get("full", name), "admin" if x.get("admin") else "standard", inp=x["password"] + "\n")
     elif a == "delete":
@@ -413,7 +485,10 @@ def users_act(a, x):
     elif a == "fullname":
         admin("user-fullname", name, x["full"])
     elif a == "avatar":
-        shutil.copyfile(x["path"], store.HOME / ".face")
+        src = Path(str(x.get("path", "")))
+        if not src.is_file() or src.stat().st_size > 15_000_000:
+            raise Fail("Pick an image file under 15 MB.")
+        shutil.copyfile(src, store.HOME / ".face")
     return users_get()
 
 # ---------------------------------------------------------------- Storage
@@ -446,7 +521,12 @@ def storage_act(a, x):
     if a == "scan":
         return job("du", _du)
     if a == "empty_trash":
-        shutil.rmtree(store.HOME / ".local/share/Trash", ignore_errors=True)
+        quiet("gio", "trash", "--empty", timeout=60)
+        for sub in ("files", "info"):
+            td = store.HOME / ".local/share/Trash" / sub
+            if td.is_dir():
+                for child in td.iterdir():
+                    shutil.rmtree(child, ignore_errors=True) if child.is_dir() and not child.is_symlink() else child.unlink(missing_ok=True)
     elif a == "clear_cache":
         for p in (store.HOME / ".cache").glob("*"):
             if p.name not in ("doodle", "fontconfig"):
@@ -459,7 +539,12 @@ def storage_act(a, x):
 # ---------------------------------------------------------------- Software updates
 def updates_get():
     return {"live": os.path.exists("/run/live/overlay"), "job": _jobs.get("updates"), "install": _jobs.get("install-updates"), "undo": _undo_point(), "undo_job": _jobs.get("undo-update"),
-            "last_check": store.get("updates_checked") if "updates_checked" in store.settings() else None}
+            "last_check": store.get("updates_checked") if "updates_checked" in store.settings() else None,
+            "firmware": _firmware().state(), "fw_job": _jobs.get("firmware")}
+
+def _firmware():
+    import firmware
+    return firmware
 
 def _undo_point():
     """The snapshot taken before the newest update (doodle-admin snapshot before-update)."""
@@ -470,6 +555,11 @@ def _undo_point():
     if not names:
         return None
     n = names[-1]
+    try:
+        if Path("/var/lib/doodle/undone").read_text().strip() == n:     # undone already
+            return None
+    except OSError:
+        pass
     return {"name": n, "when": time.mktime(time.strptime(n[:17], "%Y-%m-%d_%H%M%S"))}
 
 def _undo(name):
@@ -524,6 +614,9 @@ def _install():
     return {"reboot": os.path.exists("/run/reboot-required")}
 
 def updates_act(a, x):
+    if a.startswith("fw_"):
+        _firmware().act(a, x)
+        return updates_get()
     if a == "check":
         return job("updates", _check)
     if a == "install":
@@ -640,7 +733,7 @@ def printers_get():
     for line in _lp("lpstat", "-l", "-e").splitlines():       # "Office_Printer network none ipps://…"
         p = line.split()
         if len(p) >= 2 and not line[0].isspace():
-            found.append({"id": p[0], "name": p[0].replace("_", " ").strip(), "added": p[1] == "permanent", "chosen": p[0] == chosen})
+            found.append({"id": p[0], "name": re.sub(r"^Printer_(\d+)_(\d+)_(\d+)_(\d+)(_\d+)?$", r"Printer at \1.\2.\3.\4", p[0]).replace("_", " ").strip(), "added": p[1] == "permanent", "chosen": p[0] == chosen})
     jobs = []
     for line in _lp("lpstat", "-o").splitlines():             # "Office_Printer-12  ada  1024  Sat 12 Dec …"
         j = line.split()
@@ -662,6 +755,20 @@ def printers_act(a, x):
         if not re.fullmatch(r"[^\s/-][^\s/]*-\d+", str(x.get("id"))):
             raise Fail("bad print job")
         sh("cancel", x["id"])
+    elif a == "add":                                         # by address: a printer that speaks IPP but isn't found by itself
+        h = str(x.get("address", "")).strip()
+        if not re.fullmatch(r"[A-Za-z0-9]([A-Za-z0-9.-]{0,120}[A-Za-z0-9])?(:\d{1,5})?", h):
+            raise Fail("That isn't an address. It looks like 192.168.1.50.")
+        name = "Printer_" + re.sub(r"[^A-Za-z0-9]", "_", h)
+        for path in ("ipp/print", "ipp", ""):
+            r = subprocess.run(["lpadmin", "-p", name, "-E", "-v", f"ipp://{h}/{path}", "-m", "everywhere", "-D", f"Printer at {h}"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=40, check=False)
+            if not r.returncode:
+                break
+            if re.search(r"Forbidden|Unauthorized|not authorized", r.stderr, re.I):
+                raise Fail("Only an administrator of this computer can add a printer this way.")
+        else:
+            quiet("lpadmin", "-x", name)
+            raise Fail("No printer answers at that address. Check the address, and that the printer is on.")
     elif a == "manage":
         if not apps.get("system-config-printer.desktop"):
             raise Fail("The printer app isn't installed. Get the newest update in Settings › Software Update.")
@@ -686,6 +793,12 @@ def notif_get():
     return {"dnd": "do-not-disturb" in quiet("makoctl", "mode"), **store.get("notifications")}
 
 def notif_act(a, x):
+    if a == "set":
+        v = {k: bool(x[k]) for k in ("history", "quiet_sharing") if k in x}
+        if isinstance(x.get("history_skip"), list):
+            v["history_skip"] = [str(i)[:200] for i in x["history_skip"]][:200]
+        store.update("notifications", v)
+        return notif_get()
     on = bool(x.get("on"))
     quiet("makoctl", "mode", "-a" if on else "-r", "do-not-disturb")
     store.update("notifications", {"dnd": on})
@@ -721,6 +834,7 @@ def status():
                 sig = int(nm_split(l)[1] or 0)
     v, m = _vol("@DEFAULT_AUDIO_SINK@")
     bats = power_get()["batteries"]
+    keep_sound(v, m)
     return {"net": {**w, "signal": sig, "wifi_on": quiet("nmcli", "-t", "-f", "WIFI", "radio", timeout=3).strip() == "enabled"},
             "bt": bt_powered(), "volume": v, "muted": m,
             "battery": bats[0] if bats else None, "dnd": store.get("notifications")["dnd"],

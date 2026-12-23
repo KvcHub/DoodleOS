@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Older Versions</title>
+<link rel="stylesheet" href="../../ui/kit.css"><link rel="stylesheet" href="../../ui/app.css">
+<style>
+main{flex:1;min-height:0;display:grid;grid-template-columns:300px 1fr}
+#side{overflow:auto;padding:14px 10px;border-right:1px solid var(--line)}#view{overflow:auto;padding:20px 24px;display:flex;flex-direction:column;gap:14px;min-width:0}
+#side h3{font-size:12px;font-weight:600;color:var(--soft);margin:14px 10px 6px}#side h3:first-child{margin-top:2px}
+#side button{display:flex;width:100%;align-items:center;gap:10px;text-align:left;padding:9px 12px;border-radius:12px;border:0;background:none;color:inherit;font:inherit}#side button:hover{background:var(--chip)}#side button.on{background:var(--y);color:#403A1B}#side button small{display:block;color:var(--soft);font-size:12px}#side button.on small{color:#6b6223}
+.pre{flex:1;min-height:160px;margin:0;padding:14px 16px;border-radius:14px;background:var(--raise);border:1px solid var(--line);overflow:auto;font:13px/1.55 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}.pre.pic{display:grid;place-items:center;white-space:normal}.pre img{max-width:100%;max-height:100%;border-radius:8px}
+.pre .del{background:color-mix(in srgb,var(--danger) 20%,transparent)}.pre .add{background:color-mix(in srgb,#6da544 28%,transparent)}
+.acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.crumb button{background:none;border:0;color:inherit;font:inherit;padding:4px 6px;border-radius:8px}.crumb button:hover{background:var(--chip)}.crumb b{padding:4px 6px}
+.f{display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:12px}.f:hover{background:var(--chip)}.f .lbl{flex:1;min-width:0;overflow-wrap:anywhere}.f small{display:block;color:var(--soft);font-size:12px}.f.same{opacity:.62}.f button.name{background:none;border:0;font:inherit;color:inherit;text-align:left;padding:0}
+.none{margin:auto;text-align:center;max-width:380px;display:flex;flex-direction:column;gap:8px;align-items:center}.none .ic{width:40px;height:40px}
+</style></head><body>
+<div class="bar"><span class="crumb" id="crumb"></span><span class="grow"></span><div class="seg" id="how" role="group"></div></div>
+<main><div id="side"></div><div id="view" aria-live="polite"></div></main>
+<script type="module" src="versions.js"></script>
+</body></html>

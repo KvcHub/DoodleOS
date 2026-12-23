@@ -1,10 +1,28 @@
 #!/bin/sh
-# DoodleOS: nothing is written on screen while the computer starts. Debian's entries print
-# "Loading Linux …" and "Loading initial ramdisk …", and each entry calls load_video before that, so
-# load_video (first defined in 00_header) is defined again here, the same plus invisible text.
-# The menu (Esc while starting) is drawn before any entry runs, so it looks the same as before.
+# DoodleOS: keep the DoodleOS logo on warm paper (#F2F1E6) during hidden-menu single-OS boots and kernel load,
+# with zero black screens and zero "Loading Linux …" text flashes.
 set -e
+prefix=/usr
+exec_prefix=/usr
+datarootdir=/usr/share
+. /usr/share/grub/grub-mkconfig_lib
+
 cat <<'EOF'
+insmod png
+insmod gfxterm_background
+background_color "#F2F1E6"
+EOF
+
+splash=/boot/grub/themes/doodleos/splash.png
+if [ -e "$splash" ]; then
+  prepare_grub_to_access_device "$(${grub_probe} --target=device "$splash")"
+  printf 'background_image -m stretch %s\n' "$(make_system_path_relative_to_its_root "$splash")"
+fi
+
+cat <<'EOF'
+function echo {
+  true
+}
 function load_video {
   if [ x$feature_all_video_module = xy ]; then
     insmod all_video
@@ -17,6 +35,5 @@ function load_video {
     insmod video_bochs
     insmod video_cirrus
   fi
-  set color_normal=black/black
 }
 EOF

@@ -4,6 +4,10 @@
 # so on any other VT the text console would show up instead of the login screen.
 vt = 1
 
+[general]
+# /etc/pam.d/doodle-login: the password, or a finger or face that doodle-bio recognised
+service = "doodle-login"
+
 [default_session]
 command = "/usr/bin/doodle-greeter-session"
 user = "_greetd"

@@ -1,0 +1,2 @@
+# The charger went in or out: tune for battery or for full speed (/usr/lib/doodle/power-tune)
+SUBSYSTEM=="power_supply", ACTION=="change", RUN+="/usr/lib/doodle/power-tune"

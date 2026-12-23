@@ -1,7 +1,7 @@
 /* Museum-grade visual polish & comparison matrix — 100% CSP style-src 'self' compliant */
 
 /* Side-by-Side OS Comparison Matrix */
-.cmp-wrap{margin-top:36px;overflow-x:auto;border-radius:24px;border:1px solid var(--line);background:var(--card);box-shadow:var(--sh)}
+.cmp-wrap{margin-top:64px;overflow-x:auto;border-radius:32px;background:var(--card)}
 .cmp{width:100%;border-collapse:collapse;min-width:680px;font-size:15.5px}
 .cmp th,.cmp td{padding:16px 20px;text-align:left;border-bottom:1px solid var(--line);vertical-align:middle}
 .cmp thead th{font:700 15px/1.2 var(--f-head);color:var(--soft);background:var(--paper)}
@@ -16,67 +16,39 @@
 .cmp-dot.y{background:#2d7a3e}
 .cmp-dot.m{background:#c29d2c}
 .cmp-dot.n{background:#b86b5c}
-.cmp-note{margin-top:14px;font-size:14px;color:var(--soft);text-align:center}
 
 /* 3. Subtle editorial polish */
 .top nav a[aria-current="page"],.top nav a[aria-current="true"]{color:var(--ink);font-weight:600}
 .btn{transition:transform .16s cubic-bezier(.22,1,.36,1),box-shadow .16s ease,background .16s ease}
 .btn:active{transform:translateY(0) scale(.985)}
 
-/* 4. Interactive Local AI Model Recommender */
-.airec{margin-top:44px;padding:28px;border-radius:26px;background:rgba(255,255,255,.06);border:1px solid rgba(242,241,230,.14);color:var(--paper)}
-.airec-top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px;margin-bottom:20px}
-.airec-top h3{font-size:21px;margin:0;color:var(--paper)}
-.airec-pills{display:flex;flex-wrap:wrap;gap:8px}
-.airec-pill{font:600 14px/1 var(--f-ui);padding:10px 16px;border-radius:999px;border:1px solid rgba(242,241,230,.22);background:rgba(255,255,255,.06);color:var(--paper);cursor:pointer;transition:all .15s}
-.airec-pill:hover{border-color:var(--sun);color:var(--sun)}
-.airec-pill.on{background:var(--sun);color:var(--olive);border-color:var(--sun)}
-.airec-card{display:grid;grid-template-columns:1.3fr 1fr;gap:20px;align-items:center;padding:22px 24px;border-radius:18px;background:rgba(28,26,12,.72);border:1px solid rgba(245,230,54,.25)}
-@media (max-width:720px){.airec-card{grid-template-columns:1fr}}
-.airec-card .m-tag{display:inline-block;font:700 12px/1 var(--f-ui);text-transform:uppercase;letter-spacing:.05em;padding:5px 10px;border-radius:999px;background:var(--sun);color:var(--olive);margin-bottom:10px}
-.airec-card h4{font:700 24px/1.15 var(--f-head);margin:0 0 8px;color:var(--cream)}
-.airec-card p{font-size:15.5px;line-height:1.55;color:rgba(242,241,230,.82);margin:0}
-.airec-stats{display:grid;gap:10px;background:rgba(255,255,255,.05);border-radius:14px;padding:16px}
-.airec-stat{display:flex;justify-content:space-between;align-items:baseline;font-size:14px;border-bottom:1px solid rgba(242,241,230,.1);padding-bottom:8px}
-.airec-stat:last-child{border-bottom:0;padding-bottom:0}
-.airec-stat span{color:rgba(242,241,230,.62)}
-.airec-stat b{color:var(--cream);font-family:var(--f-head);font-size:16px}
-
-/* 5. Interactive Keyboard Shortcuts Showcase */
-.kstrip{margin-top:36px;display:grid;grid-template-columns:1fr 1.15fr;gap:24px;align-items:stretch}
-@media (max-width:840px){.kstrip{grid-template-columns:1fr}}
-.klist{display:flex;flex-direction:column;gap:10px}
-.kbtn{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;text-align:left;padding:16px 18px;border-radius:16px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font-family:var(--f-ui);cursor:pointer;transition:transform .15s,border-color .15s,background .15s,box-shadow .15s}
-.kbtn:hover{border-color:var(--olive);transform:translateX(3px)}
-.kbtn.on{background:var(--cream);border-color:var(--olive);box-shadow:var(--sh)}
-.kbtn b{font:650 16px/1.2 var(--f-head)}
-.kbtn .keys{display:inline-flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}
-.kview{background:var(--deep);color:var(--paper);border-radius:24px;padding:30px;display:flex;flex-direction:column;justify-content:space-between;gap:18px;box-shadow:var(--sh)}
-.kview-k{display:inline-flex;gap:6px;align-self:flex-start}
-.kview-k kbd{background:rgba(255,255,255,.12);border-color:rgba(245,230,54,.35);color:var(--sun);font-size:14px;padding:5px 10px}
-.kview h3{font-size:clamp(24px,3vw,30px);color:var(--cream);margin:0}
-.kview p{font-size:16.5px;line-height:1.6;color:rgba(242,241,230,.82);margin:0}
-.kview-tip{padding:14px 16px;border-radius:14px;background:rgba(255,255,255,.07);border:1px solid rgba(242,241,230,.12);font-size:14px;color:rgba(242,241,230,.75)}
-.kview-tip strong{color:var(--sun)}
-
 /* 6. Inline copy button for SHA verification commands */
-.chk-cmd{display:inline-flex;align-items:center;gap:8px;max-width:100%}
+.chk-cmd{display:inline-flex;align-items:center;gap:8px;min-width:0;max-width:100%}
+.chk-cmd code{min-width:0}
 .chk-copy{font:600 12px/1 var(--f-ui);padding:6px 11px;border-radius:999px;border:1px solid var(--line);background:var(--white);color:var(--olive);cursor:pointer;flex:none;transition:background .15s,border-color .15s}
 .chk-copy:hover{border-color:var(--olive);background:var(--cream)}
 .chk-copy.done{background:var(--sun);border-color:var(--sun);color:var(--olive)}
 
 /* 7. Home page Journal showcase & 404 quick links */
 .lost-links{display:flex;flex-wrap:wrap;justify-content:center;gap:12px}
-.jgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin-top:40px}
-@media (max-width:900px){.jgrid{grid-template-columns:1fr}}
-.jcard{display:flex;flex-direction:column;gap:12px;padding:26px;border-radius:var(--r);background:var(--card);border:1px solid var(--line);text-decoration:none;color:var(--ink);transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease}
-.jcard:hover{transform:translateY(-3px);box-shadow:var(--sh);border-color:var(--olive)}
-.jcard.dev{background:var(--deep);border-color:var(--deep2);color:var(--paper)}
-.jcard.dev:hover{border-color:var(--sun)}
-.jcard .jtag{display:inline-block;align-self:flex-start;font:700 12px/1 var(--f-ui);text-transform:uppercase;letter-spacing:.05em;padding:5px 11px;border-radius:999px;background:var(--cream);color:var(--olive)}
-.jcard.dev .jtag{background:var(--sun);color:var(--olive)}
-.jcard h3{font-size:21px;line-height:1.25;margin:0}
-.jcard p{font-size:15.5px;line-height:1.58;color:var(--soft);margin:0}
-.jcard.dev p{color:rgba(242,241,230,.76)}
-.jcard .jmeta{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:600;color:var(--soft);margin-top:auto;padding-top:12px;border-top:1px solid var(--line)}
-.jcard.dev .jmeta{color:rgba(242,241,230,.6);border-top-color:rgba(242,241,230,.12)}
+
+/* the comparison: roomy rows, no ruled grid */
+.cmp-wrap{background:var(--paper)}
+.cmp{font-size:17px}.cmp th,.cmp td{padding:22px 26px}
+.cmp thead th{font-size:18px;color:var(--ink)}.cmp thead th.hl{font-size:18px}
+.cmp tbody td.hl{background:var(--cream)}
+.cmp .skip-t{color:transparent}
+/* on a phone: what matters on its own line, the four answers next to each other under it */
+@media (max-width:720px){
+  .cmp-wrap{margin-top:44px;border-radius:28px}
+  .cmp{display:block;min-width:0;font-size:12.5px;line-height:1.3}
+  .cmp thead,.cmp tbody{display:block}
+  .cmp tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-bottom:1px solid var(--line)}
+  .cmp tbody tr:last-child{border-bottom:0}
+  .cmp th,.cmp td,.cmp thead th.hl{padding:12px 8px;border:0;font-size:12.5px}
+  .cmp thead th,.cmp thead th.hl{font-size:13.5px}
+  .cmp thead th:first-child{display:none}
+  .cmp tbody td:first-child{grid-column:1/-1;padding:16px 14px 4px;font:600 16px/1.25 var(--f-head)}
+  .cmp tbody td.hl{margin:4px 0 0;border-radius:14px 14px 0 0;background:var(--cream)}
+  .cmp-y{flex-direction:column;align-items:flex-start;gap:7px}
+}

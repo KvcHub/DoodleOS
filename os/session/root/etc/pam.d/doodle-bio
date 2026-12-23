@@ -1,0 +1,3 @@
+# Is this the person's password? Asked before a finger or a face is added (Settings).
+@include common-auth
+@include common-account

@@ -46,6 +46,11 @@ class GitHub(http.server.BaseHTTPRequestHandler):
             return self.say(200, list(s.assets.values()))
         if path == "/upload":
             name = self.path.split("name=")[1]
+            if s.stalls > 0:
+                s.stalls -= 1
+                s.ids += 1
+                s.assets[name] = {"id": s.ids, "name": name, "size": 10, "state": "starter", "digest": None}
+                return self.say(408, {"message": "Upload body timed out due to inactivity"})
             s.ids += 1
             a = {"id": s.ids, "name": name, "size": len(body) - s.lose, "state": "uploaded", "digest": "sha256:" + hashlib.sha256(body).hexdigest()}
             s.assets[name] = a
@@ -66,7 +71,7 @@ class GitHubTests(unittest.TestCase):
         self.t = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.t)
         self.s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), GitHub)
-        self.s.private, self.s.push, self.s.lose, self.s.ids, self.s.log, self.s.releases, self.s.assets = False, True, 0, 0, [], [], {}
+        self.s.private, self.s.push, self.s.lose, self.s.stalls, self.s.ids, self.s.log, self.s.releases, self.s.assets = False, True, 0, 0, 0, [], [], {}
         threading.Thread(target=self.s.serve_forever, daemon=True).start()
         self.addCleanup(self.s.server_close)
         self.addCleanup(self.s.shutdown)
@@ -98,6 +103,14 @@ class GitHubTests(unittest.TestCase):
         self.s.log.clear()
         self.assertIn("already there", self.release().stdout)
         self.assertNotIn("POST /upload", self.s.log)
+
+    def test_retries_408_upload_timeout_and_cleans_partial_asset(self):
+        self.s.stalls = 2
+        r = self.release()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("retrying (2/5)", r.stdout)
+        self.assertIn("retrying (3/5)", r.stdout)
+        self.assertEqual(sorted(self.s.assets), ["a.iso", "a.iso.sha256"])
 
     def test_says_what_is_wrong(self):
         self.s.private = True

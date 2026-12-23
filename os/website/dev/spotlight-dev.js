@@ -1,7 +1,7 @@
 (function(){
   const SITE = document.querySelector('a[href$="/docs/sdk"]')?.href.replace(/\/docs\/sdk$/, '') || 'https://doodleos.kvchub.com';
   const ITEMS = [
-    {g:'On This Page', t:'Quick Start (SDK 1.0.4)', s:'Install doodle-sdk on macOS, Windows, or Linux and run your first app', u:'/#start', b:'Start'},
+    {g:'On This Page', t:'Quick Start (DoodleOS SDK)', s:'Install doodle-sdk on macOS, Windows, or Linux and run your first app', u:'/#start', b:'Start'},
     {g:'On This Page', t:'Interactive doodle.json Playground', s:'Toggle permissions and preview the live DoodleOS Install dialog', u:'/#playground', b:'Live'},
     {g:'On This Page', t:'App Check', s:'How DoodleOS verifies signatures, hashes, and developer keys offline', u:'/#appcheck', b:'Trust'},
     {g:'On This Page', t:'Signing & Doodle Signature', s:'Generate an Ed25519 key, pack a .doodle file, and notarize', u:'/#sign', b:'Sign'},
@@ -23,7 +23,7 @@
     btn.type = 'button';
     btn.className = 'dspot-btn';
     btn.setAttribute('aria-label', 'Search Developer Portal');
-    btn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><span>Search</span><kbd>${isMac ? '⌘K' : 'Ctrl K'}</kbd>`;
+    btn.innerHTML = `<svg class="hd" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.7 3.8c3.86-.4 7.2 2.92 7.1 6.7-.08 4.3-2.81 6.86-6.9 7.1-3.72-.01-7.38-2.69-7.1-6.7-.03-3.9 2.91-6.7 7.3-7M16.1 16.2q2.25 1.76 4.5 4.5"/></svg><span>Search</span><kbd>${isMac ? '⌘K' : 'Ctrl K'}</kbd>`;
     btn.addEventListener('click', openSpot);
     topWrap.insertBefore(btn, ctaBtn);
   }
@@ -36,7 +36,7 @@
   bg.innerHTML = `
     <div class="dspot-box">
       <div class="dspot-in">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <svg class="hd" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.7 3.8c3.86-.4 7.2 2.92 7.1 6.7-.08 4.3-2.81 6.86-6.9 7.1-3.72-.01-7.38-2.69-7.1-6.7-.03-3.9 2.91-6.7 7.3-7M16.1 16.2q2.25 1.76 4.5 4.5"/></svg>
         <input type="search" id="dspot-q" placeholder="Jump to API, playground, signing, sandbox blog…" autocomplete="off" spellcheck="false">
         <button type="button" class="dspot-esc" id="dspot-esc">ESC</button>
       </div>

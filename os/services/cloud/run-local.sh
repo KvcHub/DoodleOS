@@ -10,4 +10,4 @@ W=$(command -v wrangler || echo "$HOME/.npm-global/bin/wrangler")
 [ -f .dev.vars ] || { umask 077; printf 'PEPPER=%s\nADMIN_KEY=%s\n' "$(openssl rand -hex 16)" "$(openssl rand -hex 24)" > .dev.vars; }
 WRANGLER_SEND_METRICS=false CI=1 "$W" d1 execute doodleos-cloud --local --file schema.sql >/dev/null 2>&1 || { echo "The tables couldn't be made (wrangler d1 execute)"; exit 1; }
 [ $IP = 0.0.0.0 ] && for a in $( (ipconfig getifaddr en0; ipconfig getifaddr en1; hostname -I) 2>/dev/null); do echo "On the DoodleOS computer: doodlectl cloud http://$a:$PORT"; done
-WRANGLER_SEND_METRICS=false exec "$W" dev --local --ip $IP --port "$PORT"
+WRANGLER_SEND_METRICS=false exec "$W" dev --local --ip $IP --port "$PORT" --var "CLOUD_OPEN:${CLOUD_OPEN:-1}"

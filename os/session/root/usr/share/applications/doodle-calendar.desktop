@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Calendar
+Comment=Your days, with reminders
+Exec=doodle-app calendar %f
+Icon=doodle-calendar
+Categories=Office;Calendar;
+Keywords=events;dates;appointments;reminder;birthday;
+MimeType=text/calendar;
+StartupWMClass=org.doodleos.Calendar
+StartupNotify=true

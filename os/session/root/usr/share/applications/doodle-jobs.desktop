@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Jobs
+Comment=Sort, rename and pack files, find doubles, or make a table of your receipts. You see the plan first and can undo it
+Exec=doodle-app jobs
+Icon=doodle-jobs
+Categories=Utility;
+Keywords=ai;automation;sort;organize;tidy;rename;duplicates;receipts;table;convert;batch;
+StartupWMClass=org.doodleos.Jobs
+StartupNotify=true

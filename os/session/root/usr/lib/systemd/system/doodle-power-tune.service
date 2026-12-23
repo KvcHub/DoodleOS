@@ -1,0 +1,10 @@
+[Unit]
+Description=DoodleOS battery tuning (Settings › Battery & Power)
+After=local-fs.target systemd-udev-settle.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/doodle/power-tune
+
+[Install]
+WantedBy=multi-user.target

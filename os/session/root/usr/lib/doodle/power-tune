@@ -1,0 +1,33 @@
+#!/bin/sh
+# Settings › Battery & Power › "Tune for the battery by itself". Runs as root at start and whenever the charger
+# goes in or out (udev: 90-doodleos-power.rules). On battery: idle parts of the computer sleep, the disk link and
+# sound chip save power, and the disk is written less often. Plugged in (or switched off in Settings): full speed.
+# Leaves alone anything that types or points (keyboards, mice, touchpads), sound, Bluetooth, printers and modems.
+[ "$(id -u)" = 0 ] || exit 0
+mode=ac
+if [ ! -e /etc/doodleos/power-tune-off ]; then
+  for s in /sys/class/power_supply/*; do
+    [ "$(cat "$s/type" 2>/dev/null)" = Battery ] && bat=1
+    case "$(cat "$s/type" 2>/dev/null)" in Mains|USB|USB_C|USB_PD) [ "$(cat "$s/online" 2>/dev/null)" = 1 ] && plugged=1;; esac
+  done
+  [ -n "$bat" ] && [ -z "$plugged" ] && mode=battery
+fi
+w() { [ -w "$1" ] && printf '%s' "$2" > "$1" 2>/dev/null; }
+if [ $mode = battery ]; then pci=auto usb=auto snd=1 sata=med_power_with_dipm wb=1500 nmi=0
+else pci=on usb=on snd=0 sata=max_performance wb=500 nmi=1; fi
+for d in /sys/bus/pci/devices/*; do
+  case "$(basename "$(readlink "$d/driver" 2>/dev/null)")" in mei_me|nouveau|nvidia|radeon|amdgpu|xhci_hcd) continue;; esac
+  w "$d/power/control" $pci
+done
+for d in /sys/bus/usb/devices/*; do
+  [ -e "$d/power/control" ] && [ -e "$d/bDeviceClass" ] || continue
+  skip=; for c in "$d"/*:*/bInterfaceClass; do case "$(cat "$c" 2>/dev/null)" in 01|02|03|07|0a|e0|ef) skip=1;; esac; done
+  [ "$(cat "$d/bDeviceClass")" = 09 ] && skip=1   # hubs: their own driver decides
+  [ -z "$skip" ] && w "$d/power/control" $usb
+done
+w /sys/module/snd_hda_intel/parameters/power_save $snd
+for h in /sys/class/scsi_host/host*/link_power_management_policy; do w "$h" $sata; done
+w /proc/sys/vm/dirty_writeback_centisecs $wb
+w /proc/sys/kernel/nmi_watchdog $nmi
+mkdir -p /run/doodleos && printf '%s\n' "$([ -e /etc/doodleos/power-tune-off ] && echo off || echo $mode)" > /run/doodleos/power-tune
+exit 0

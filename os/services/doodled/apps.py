@@ -3,6 +3,7 @@ import configparser
 import json
 import locale
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -46,9 +47,11 @@ def _bin(exec_line):
         prog = shlex.split(exec_line)[0] if exec_line else ""
         if prog == "env":
             prog = next((a for a in shlex.split(exec_line)[1:] if "=" not in a), "")
+        if prog == "/usr/lib/doodle/offline":              # started without internet (netapps.py): the program comes after it
+            prog = shlex.split(exec_line)[1]
         found = shutil.which(prog) if prog else None
         return os.path.realpath(found) if found else ""
-    except ValueError:
+    except (ValueError, IndexError):
         return ""
 
 def _parse(path):
@@ -69,7 +72,8 @@ def _parse(path):
     if e.get("TryExec") and not shutil.which(e.get("TryExec")):
         return None
     # Terminal-only tools (vim, htop…) and helper entries don't belong in Launchpad; they still run from a terminal.
-    if path.name in HIDE or e.get("Terminal") == "true":
+    # And the "Install DoodleOS" app belongs strictly to the live USB session — never on an installed desktop.
+    if path.name in HIDE or e.get("Terminal") == "true" or (path.name == "doodle-installer.desktop" and not store.is_live()):
         return None
     name = RENAME.get(path.name) or next((e.get(f"Name[{l}]") for l in _lang() if e.get(f"Name[{l}]")), None) or e.get("Name", path.stem)
     return {"id": path.name, "name": name, "icon": e.get("Icon", ""), "generic": e.get("GenericName", ""),
@@ -99,9 +103,13 @@ def scan():
     store.broadcast({"type": "apps"})
     return found
 
+# In Launchpad and search twice over otherwise: Calculator is there already, and Print & Scan covers printing
+# (Settings › Printers still opens the printer tool itself, through get()).
+TUCK = {"galculator.desktop", "system-config-printer.desktop"}
+
 def all_apps():
     with _lock:
-        return sorted(_apps.values(), key=lambda a: a["name"].lower())
+        return sorted((a for a in _apps.values() if a["id"] not in TUCK), key=lambda a: a["name"].lower())
 
 def get(app_id):
     with _lock:
@@ -109,8 +117,15 @@ def get(app_id):
 
 def watcher():
     """Rescan when an app is installed or removed (cheap mtime check)."""
-    last = None
+    import winapps
+    last, n = None, 0
     while True:
+        try:
+            if n % 5 == 0 and not store.DEV:
+                winapps.refresh()                    # a Windows installer may have put something into its start menu
+        except OSError as e:
+            print(f"Windows programs: {e}", flush=True)
+        n += 1
         try:
             sig = tuple(int(d.stat().st_mtime) for d in XDG_DIRS if d.is_dir())
         except OSError:
@@ -120,6 +135,14 @@ def watcher():
             scan()
         time.sleep(4)
 
+def scoped(app_id, argv):
+    """The same command, in a group of its own with the app's name on it: the system can then count what it sends and receives
+    (rust/admin/src/count.rs), and restarting DoodleOS's service has nothing to do with it any more."""
+    unit = "app-doodle-" + re.sub(r"[^A-Za-z0-9_.]", lambda m: "".join(f"\\x{b:02x}" for b in m[0].encode()), app_id)
+    if len(unit) > 200:
+        return list(argv)
+    return ["systemd-run", "--user", "--scope", "--quiet", "--collect", "--slice=app.slice", f"--unit={unit}-{os.urandom(4).hex()}.scope", "--", *argv]
+
 def launch(app_id, files=()):
     a = get(app_id)
     if not a:
@@ -127,7 +150,7 @@ def launch(app_id, files=()):
     if store.DEV:
         store.broadcast({"type": "toast", "text": f"Opening {a['name']}"})
         return a
-    subprocess.Popen(["gio", "launch", a["path"], *files], start_new_session=True,
+    subprocess.Popen(scoped(app_id, ["gio", "launch", a["path"], *files]), start_new_session=True,
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return a
 
@@ -193,6 +216,7 @@ def windows():
     return _windows
 
 _spaces, _waiting = [], {}
+hooks = {"workspace": lambda: None}              # desk.workspace_changed
 
 def workspaces():
     return _spaces
@@ -202,7 +226,10 @@ def _helper_said(d):
     global _spaces
     if "workspaces" in d:
         if d["workspaces"] != _spaces:
+            was, now = ([w["n"] for w in l if w["active"]] for l in (_spaces, d["workspaces"]))
             _spaces = d["workspaces"]
+            if was and now and was != now:
+                hooks["workspace"]()
             store.broadcast({"type": "workspaces", "workspaces": _spaces})
     elif "geometry" in d:
         w = _waiting.pop(str(d.get("tag")), None)
@@ -216,7 +243,7 @@ def hidden(cmd):
     key = session.HIDDEN_KEYS.get(cmd)
     if not key:
         raise ValueError("unknown window command")
-    window_cmd("combo", f"WCA {key[-1]}")
+    window_cmd("combo", f"{key[:-1].replace('-', '')} {key[-1]}")
 
 def front_geometry():
     """{"geometry": [x, y, w, h], "screen": [w, h]} of the window in front, or None."""

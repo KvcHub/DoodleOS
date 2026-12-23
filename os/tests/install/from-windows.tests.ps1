@@ -128,10 +128,10 @@ function Run($name, [hashtable]$o, [hashtable]$params, [int]$exit, [string[]]$wa
   if ($code -eq 0) { Check 'nothing left in TEMP' ($left.Count -eq 0) ($left -join ', ') }
 }
 
-Run 'Replace Windows (downloads the image)' @{} @{} 0 @('Downloading DoodleOS 1.05 (amd64)', 'BITS https://github.com/Kvc899/DoodleOS/releases/download/v1.05/doodleos-1.05-amd64.iso', 'Resize-Partition C: gives up 4608 MB', 'New-Partition disk 0 4608 MB letter=True', 'Format-Volume FAT32 DOODLEOS', 'robocopy F:\ -> E:\', 'path \EFI\boot\bootx64.efi', "choose 'Erase this disk'") @('Restart-Computer', 'Suspend-BitLocker')
+Run 'Replace Windows (downloads the image)' @{} @{} 0 @('Downloading DoodleOS 1.05 (amd64)', 'BITS https://github.com/KvcHub/DoodleOS/releases/download/v1.05/doodleos-1.05-amd64.iso', 'Resize-Partition C: gives up 4608 MB', 'New-Partition disk 0 4608 MB letter=True', 'Format-Volume FAT32 DOODLEOS', 'robocopy F:\ -> E:\', 'path \EFI\boot\bootx64.efi', "choose 'Erase this disk'") @('Restart-Computer', 'Suspend-BitLocker')
 Run 'Keep Windows (asked), 40 GB, BitLocker on, restart' @{ Answers = @('y', '40', 'y'); BitLocker = $true } @{} 0 @('Suspend-BitLocker C: x2', 'Resize-Partition C: gives up 45568 MB', "choose 'Install alongside Windows' to use the 40 GB", 'Restart-Computer')
 Run '-KeepWindows -RoomGB 20' @{} @{ KeepWindows = $true; RoomGB = 20 } 1 @('-RoomGB has to be 30 or more') @('BITS', 'IWR')
-Run 'ARM64 PC, BITS off, late image letter, partition without a letter' @{ Arch = 'ARM64'; NoBits = $true; LateLetter = 3; NoPartLetter = $true } @{} 0 @('Downloading another way', 'IWR https://github.com/Kvc899/DoodleOS/releases/download/v1.05/doodleos-1.05-arm64.iso', 'Add-PartitionAccessPath', 'robocopy F:\ -> G:\', 'path \EFI\boot\bootaa64.efi')
+Run 'ARM64 PC, BITS off, late image letter, partition without a letter' @{ Arch = 'ARM64'; NoBits = $true; LateLetter = 3; NoPartLetter = $true } @{} 0 @('Downloading another way', 'IWR https://github.com/KvcHub/DoodleOS/releases/download/v1.05/doodleos-1.05-arm64.iso', 'Add-PartitionAccessPath', 'robocopy F:\ -> G:\', 'path \EFI\boot\bootaa64.efi')
 Run 'Damaged download' @{ BadSum = $true } @{} 1 @("the download is damaged (checksum doesn't match)")
 Run 'Run again: reuses a good earlier download' @{ PreISO = $true } @{} 0 @('Using the DoodleOS image downloaded last time') @('BITS')
 Run 'Run again: earlier download is damaged, downloads again' @{ PreISO = $true; PreBad = $true } @{} 0 @('BITS https://') @('Using the DoodleOS image downloaded last time')

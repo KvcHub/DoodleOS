@@ -1,17 +1,21 @@
 //! doodle-open: opens any program file. Linux programs run directly, Windows programs through Wine, Mac apps
 //! through Darling (experimental). Programs run in a bubblewrap sandbox that only gets what the person allowed.
 //!
-//!   doodle-open [--allow-net] [--allow-docs] [--allow-devices] [--allow-x11] FILE [ARGS…]
+//!   doodle-open [--allow-net] [--allow-docs] [--allow-devices] [--allow-mic] [--allow-x11] FILE [ARGS…]
+//!   doodle-open --box NAME SHORTCUT   starts a Windows program that an installer put into its private home (winapps.py)
 //!   doodle-open --detect FILE      prints linux|appimage|windows|mac|flatpak|deb|unknown
 //!
 //! Each program gets its own private home folder, keyed by the exact file (its full path), so two different
 //! "setup.exe" files never share one. What the person allowed is remembered by DoodleOS (Settings › Privacy);
 //! started without any --allow flags (from a terminal, say), the program gets those same saved permissions.
+//! What it has no answer for yet is asked the moment the program needs it (guard.rs).
 //! Before a program starts, Doodle Antivirus checks it; a program it finds harmful doesn't start.
-//! App Check: started any other way than from DoodleOS's own "Open …?" window (which checks first and passes
-//! --allowed), a program opens only if the person chose Open Anyway for this exact file in Settings › Privacy &
+//! App Check: started any other way than by DoodleOS itself (which checks first and passes --allowed), a program opens only if the person chose Open Anyway for this exact file in Settings › Privacy &
 //! Security; otherwise it's put on that list and the person is told where to allow it.
 //! Translators aren't part of the base system: they're installed the first time they're needed.
+mod guard;
+mod sound;
+
 use doodle_common::{paths, read_json, sha256_hex};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
@@ -25,7 +29,8 @@ use std::time::Duration;
 struct Allow {
     net: bool,
     docs: bool,
-    devices: bool,
+    devices: bool, // the camera
+    mic: bool,
     x11: bool,
 }
 
@@ -76,7 +81,10 @@ fn detect(f: &Path) -> &'static str {
         }
         _ => {}
     }
-    if m.starts_with(b"MZ") {
+    if m.starts_with(b"#!") {
+        return "linux";
+    }
+    if m.starts_with(b"MZ") || (m == [0xd0, 0xcf, 0x11, 0xe0] && name.to_lowercase().ends_with(".msi")) {
         return "windows";
     }
     "unknown"
@@ -93,11 +101,34 @@ fn perm_key(abs: &Path) -> Option<String> {
 
 /// What the person allowed for this file before (Settings › Privacy › Programs you allowed).
 fn saved_allow(abs: &Path) -> Option<Allow> {
-    let key = perm_key(abs)?;
+    saved_by_key(&perm_key(abs)?)
+}
+
+fn saved_by_key(key: &str) -> Option<Allow> {
+    saved_list(key, "allow")
+}
+
+/// What the person said no to: it isn't asked again.
+fn denied(key: &str) -> Allow {
+    saved_list(key, "deny").unwrap_or_default()
+}
+
+/// Settings › Compatibility › Ask every time: answers from before don't count.
+fn ask_every_time() -> bool {
+    read_json(&paths::conf().join("settings.json")).get("compat").and_then(|c| c.get("ask_every_time")).and_then(|v| v.as_bool()).unwrap_or(false)
+}
+
+fn saved_list(key: &str, which: &str) -> Option<Allow> {
+    if ask_every_time() {
+        return None;
+    }
     let d = read_json(&paths::conf().join("permissions.json"));
-    let list = d.get(&key)?.get("allow")?.as_array()?.clone();
+    let e = d.get(key)?;
+    let list = e.get(which)?.as_array()?.clone();
     let has = |k: &str| list.iter().any(|v| v.as_str() == Some(k));
-    Some(Allow { net: has("net"), docs: has("docs"), devices: has("devices"), x11: has("x11") })
+    // Before 2.0 the microphone and the camera were one answer
+    let old = which == "allow" && e.get("deny").is_none() && has("devices");
+    Some(Allow { net: has("net"), docs: has("docs"), devices: has("devices"), mic: has("mic") || old, x11: has("x11") })
 }
 
 /// Doodle Antivirus's verdict. True = may run. If the antivirus isn't running, the program runs.
@@ -170,7 +201,7 @@ fn ensure_wine() {
     notify("Getting the Windows translator (one time only)…");
     let ok = Command::new("pkexec").args(["/usr/lib/doodle/doodle-admin", "install-wine"]).status().map(|s| s.success()).unwrap_or(false);
     if !ok || !which("wine") {
-        notify("Couldn't install the Windows translator.");
+        notify("Couldn't get the Windows translator. Check the internet connection, then open the program again.");
         std::process::exit(1);
     }
 }
@@ -181,24 +212,39 @@ fn which(cmd: &str) -> bool {
         .unwrap_or(false)
 }
 
-fn sandbox(abs: &Path, allow: Allow, setenv: &[(&str, &str)], program: &[String]) -> ! {
+fn sandbox(abs: &Path, kind: &str, allow: Allow, setenv: &[(&str, &str)], program: &[String]) -> ! {
+    let boxdir = sandbox_home(abs);
+    let _ = std::fs::create_dir_all(&boxdir);
+    // What --box needs later, when the installer itself is long gone
+    let key = perm_key(abs).unwrap_or_default();
+    let _ = doodle_common::write_json(&boxdir.join("box.json"), &serde_json::json!({"path": abs.to_string_lossy(), "key": key}));
+    sandbox_in(&boxdir, abs, &key, kind, allow, setenv, program)
+}
+
+fn sandbox_in(boxdir: &Path, abs: &Path, key: &str, kind: &str, allow: Allow, setenv: &[(&str, &str)], program: &[String]) -> ! {
     if !which("bwrap") {
         notify("The sandbox (bubblewrap) is missing, so the program wasn't started.");
         std::process::exit(1);
     }
     let home = paths::home();
-    let boxdir = sandbox_home(abs);
+    // Windows programs draw without the older display system, so they never have to ask for it
+    let ask = if key.is_empty() { guard::Ask::default() } else { guard::what_to_ask(allow, denied(key), kind != "windows") };
     let _ = std::fs::create_dir_all(boxdir.join("home"));
-    let _ = std::fs::set_permissions(&boxdir, std::fs::Permissions::from_mode(0o700));
+    let _ = std::fs::set_permissions(boxdir, std::fs::Permissions::from_mode(0o700));
     let s = |p: &Path| p.to_string_lossy().into_owned();
     let mut a: Vec<String> = vec![
-        "--die-with-parent", "--unshare-all", "--new-session",
+        "--die-with-parent", "--unshare-all", "--new-session", "--clearenv",
         "--ro-bind", "/usr", "/usr", "--ro-bind", "/etc", "/etc",
         "--symlink", "usr/bin", "/bin", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64", "--symlink", "usr/sbin", "/sbin",
         "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
+        "--setenv", "PATH", "/usr/local/bin:/usr/bin:/bin",
     ].into_iter().map(String::from).collect();
+    for k in ["LANG", "LC_ALL", "TERM", "USER", "LOGNAME", "XDG_DATA_DIRS", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE"] {
+        if let Ok(v) = std::env::var(k) {
+            a.extend(["--setenv".into(), k.into(), v]);
+        }
+    }
     a.extend(["--bind".into(), s(&boxdir.join("home")), s(&home), "--setenv".into(), "HOME".into(), s(&home)]);
-    a.extend(["--ro-bind".into(), s(abs), s(abs)]);
     if Path::new("/dev/dri").exists() {
         a.extend(["--dev-bind", "/dev/dri", "/dev/dri"].map(String::from)); // GPU, needed for games
     }
@@ -206,26 +252,71 @@ fn sandbox(abs: &Path, allow: Allow, setenv: &[(&str, &str)], program: &[String]
     if let Ok(wl) = std::env::var("WAYLAND_DISPLAY") {
         let sock = if Path::new(&wl).is_absolute() { PathBuf::from(&wl) } else { rt.join(&wl) };
         if sock.exists() {
-            a.extend(["--ro-bind".into(), s(&sock), s(&sock), "--setenv".into(), "XDG_RUNTIME_DIR".into(), s(&rt)]);
+            a.extend(["--ro-bind".into(), s(&sock), s(&sock), "--setenv".into(), "XDG_RUNTIME_DIR".into(), s(&rt), "--setenv".into(), "WAYLAND_DISPLAY".into(), wl]);
         }
     }
-    if allow.x11 && Path::new("/tmp/.X11-unix").is_dir() {
+    if (allow.x11 || ask.x11) && Path::new("/tmp/.X11-unix").is_dir() {
         // The older display system: apps on it can see each other's windows and keys, so only when allowed.
         a.extend(["--ro-bind", "/tmp/.X11-unix", "/tmp/.X11-unix"].map(String::from));
-    } else {
-        a.extend(["--unsetenv", "DISPLAY"].map(String::from)); // Wine then uses its Wayland driver
+        if ask.x11 {
+            a.extend(["--tmpfs", "/tmp/.X11-unix"].map(String::from)); // covered until the person says yes (guard.rs)
+            // Programs that can draw either way should pick the newer one, so most never ask
+            for (k, v) in [("ELECTRON_OZONE_PLATFORM_HINT", "auto"), ("SDL_VIDEODRIVER", "wayland,x11"), ("QT_QPA_PLATFORM", "wayland;xcb"), ("GDK_BACKEND", "wayland,x11")] {
+                a.extend(["--setenv", k, v].map(String::from));
+            }
+        }
+        if let Ok(disp) = std::env::var("DISPLAY") {
+            a.extend(["--setenv".into(), "DISPLAY".into(), disp]);
+        }
     }
     let pw = rt.join("pipewire-0");
-    if pw.exists() {
-        a.extend(["--ro-bind".into(), s(&pw), s(&pw)]);
+    if pw.exists() && allow.mic && allow.devices {
+        a.extend(["--ro-bind".into(), s(&pw), s(&pw)]); // the whole sound system, which is also the camera
+    }
+    let no = denied(key);
+    let mic: sound::Mic = if allow.mic || key.is_empty() || no.mic {
+        std::sync::Arc::new(move || allow.mic)
+    } else {
+        let (key, file, kind, answer) = (key.to_string(), abs.to_path_buf(), kind.to_string(), std::sync::Mutex::new(None));
+        std::sync::Arc::new(move || *answer.lock().unwrap().get_or_insert_with(|| guard::ask_person(&key, "mic", &file, &kind)))
+    };
+    let door = sound::door(mic);
+    if let Some(d) = &door {
+        let at = s(&rt.join("pulse/native"));
+        a.extend(["--ro-bind".into(), s(&d.path), at.clone(), "--setenv".into(), "PULSE_SERVER".into(), format!("unix:{at}")]);
+        // Programs that only know ALSA, the oldest way: through the same door
+        let alsa = Path::new("/usr/share/alsa/alsa.conf.d/99-pipewire-default.conf");
+        if alsa.exists() {
+            let f = boxdir.join("alsa.conf");
+            let _ = std::fs::write(&f, "pcm.!default { type pulse }\nctl.!default { type pulse }\n");
+            a.extend(["--ro-bind".into(), s(&f), s(alsa)]);
+        }
     }
     if allow.net {
         a.extend(["--share-net", "--ro-bind-try", "/run/systemd/resolve", "/run/systemd/resolve"].map(String::from));
+    } else if ask.net {
+        // Names are looked up through the sandbox's own network, once there is one (guard.rs)
+        let f = boxdir.join("resolv.conf");
+        let _ = std::fs::write(&f, format!("nameserver {}\n", guard::DNS));
+        let at = std::fs::read_link("/etc/resolv.conf").map(|l| PathBuf::from("/etc").join(l)).unwrap_or_else(|_| "/etc/resolv.conf".into());
+        let at = s(&at).replace("/etc/../", "/");
+        a.extend(["--ro-bind".into(), s(&f), at]);
     }
-    if allow.docs {
-        let docs = home.join("Documents");
+    let docs = home.join("Documents");
+    if allow.docs || ask.docs {
         let _ = std::fs::create_dir_all(&docs);
         a.extend(["--bind".into(), s(&docs), s(&docs)]);
+        if ask.docs {
+            // The real folder is there, covered by the program's own empty one until the person says yes (guard.rs)
+            let own = boxdir.join("home/Documents");
+            let _ = std::fs::create_dir_all(&own);
+            a.extend(["--ro-bind-try".into(), s(abs), s(abs), "--bind".into(), s(&own), s(&docs)]);
+        }
+    }
+    // Bound after ~/Documents so a program stored inside Documents cannot overwrite its own binary.
+    a.extend(["--ro-bind-try".into(), s(abs), s(abs)]);
+    if allow.mic && Path::new("/dev/snd").exists() {
+        a.extend(["--dev-bind", "/dev/snd", "/dev/snd"].map(String::from));
     }
     if allow.devices {
         for d in std::fs::read_dir("/dev").into_iter().flatten().flatten() {
@@ -233,12 +324,16 @@ fn sandbox(abs: &Path, allow: Allow, setenv: &[(&str, &str)], program: &[String]
                 a.extend(["--dev-bind".into(), s(&d.path()), s(&d.path())]);
             }
         }
-        if Path::new("/dev/snd").exists() {
-            a.extend(["--dev-bind", "/dev/snd", "/dev/snd"].map(String::from));
+    } else if ask.devices {
+        for d in guard::cameras() {
+            a.extend(["--ro-bind".into(), s(&d), s(&d)]); // there to be seen, but it can't be opened: no --dev-bind
         }
     }
     for (k, v) in setenv {
         a.extend(["--setenv".into(), k.to_string(), v.to_string()]);
+    }
+    if ask.any() || door.is_some() {
+        guard::run(a, program, ask, key, abs, kind, &docs, door);
     }
     a.push("--".into());
     a.extend(program.iter().cloned());
@@ -266,6 +361,24 @@ fn mac_program(bundle: &Path) -> Option<PathBuf> {
     Some(p)
 }
 
+/// A Windows program that was installed inside a private home: same home, same permissions as its installer had.
+fn start_in_box(name: &str, shortcut: &str) -> ! {
+    let plain = !name.is_empty() && !name.starts_with('.') && name.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c));
+    let dir = paths::data().join("sandboxes").join(name);
+    let info = read_json(&dir.join("box.json"));
+    let windows = shortcut.len() > 3 && shortcut.as_bytes()[0].is_ascii_alphabetic() && &shortcut[1..3] == ":\\";
+    if !plain || !windows || !dir.join("home").is_dir() {
+        notify("That program isn't there any more.");
+        std::process::exit(1);
+    }
+    ensure_wine();
+    let path = PathBuf::from(info.get("path").and_then(|v| v.as_str()).unwrap_or("/nonexistent"));
+    let key = info.get("key").and_then(|v| v.as_str()).unwrap_or_default().to_string();
+    let allow = saved_by_key(&key).unwrap_or_default();
+    let prefix = paths::home().join(".wine").to_string_lossy().into_owned();
+    sandbox_in(&dir, &path, &key, "windows", allow, &[("WINEPREFIX", &prefix), ("WINEDEBUG", "-all")], &["wine".into(), "start".into(), "/wait".into(), shortcut.into()])
+}
+
 fn main() {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let mut allow = Allow::default();
@@ -276,9 +389,12 @@ fn main() {
             "--allow-net" => allow.net = true,
             "--allow-docs" => allow.docs = true,
             "--allow-devices" => allow.devices = true,
+            "--allow-mic" => allow.mic = true,
             "--allow-x11" => allow.x11 = true,
             "--allowed" => asked = true, // doodled: these flags are the person's answer, even if there are none
             "--detect" => detect_only = true,
+            "--box" if args.len() >= 3 => start_in_box(&args[1], &args[2]),
+            "--guard" if args.len() >= 5 => guard::inside(args[1].parse().unwrap_or(-1), &args[2], &args[4..]), // only inside the sandbox
             "--" => {
                 args.remove(0);
                 break;
@@ -295,25 +411,27 @@ fn main() {
         }
     }
     if args.is_empty() {
-        eprintln!("usage: doodle-open [--allow-net] [--allow-docs] [--allow-devices] [--allow-x11] FILE [ARGS…]");
+        eprintln!("usage: doodle-open [--allow-net] [--allow-docs] [--allow-devices] [--allow-mic] [--allow-x11] FILE [ARGS…]");
         std::process::exit(2);
     }
     let file = PathBuf::from(args.remove(0));
-    let kind = detect(&file);
+    let abs = std::fs::canonicalize(&file)
+        .or_else(|_| std::path::absolute(&file))
+        .unwrap_or_else(|_| file.clone());
+    let kind = detect(&abs);
     if detect_only {
         println!("{kind}");
         return;
     }
-    let abs = std::path::absolute(&file).unwrap_or(file.clone());
     if !asked {
         if let Some(saved) = saved_allow(&abs) {
-            allow = saved; // the same answer the person gave in the "Open …?" window
+            allow = saved; // what the person said yes to before
         }
     }
-    if matches!(kind, "linux" | "appimage" | "windows" | "mac") && !antivirus_ok(&abs) {
+    if matches!(kind, "linux" | "appimage" | "windows" | "mac" | "flatpak" | "deb") && !antivirus_ok(&abs) {
         std::process::exit(5);
     }
-    if !asked && matches!(kind, "linux" | "appimage" | "windows" | "mac") && !app_check_ok(&abs, kind) {
+    if !asked && matches!(kind, "linux" | "appimage" | "windows" | "mac" | "flatpak" | "deb") && !app_check_ok(&abs, kind) {
         std::process::exit(6);
     }
     let abs_s = abs.to_string_lossy().into_owned();
@@ -321,16 +439,16 @@ fn main() {
     match kind {
         "linux" => {
             let _ = std::fs::set_permissions(&abs, std::fs::Permissions::from_mode(std::fs::metadata(&abs).map(|m| m.mode() | 0o100).unwrap_or(0o755)));
-            sandbox(&abs, allow, &[], &program(vec![abs_s.clone()]))
+            sandbox(&abs, kind, allow, &[], &program(vec![abs_s.clone()]))
         }
         "appimage" => {
             let _ = std::fs::set_permissions(&abs, std::fs::Permissions::from_mode(std::fs::metadata(&abs).map(|m| m.mode() | 0o100).unwrap_or(0o755)));
-            sandbox(&abs, allow, &[("APPIMAGE_EXTRACT_AND_RUN", "1")], &program(vec![abs_s.clone()]))
+            sandbox(&abs, kind, allow, &[("APPIMAGE_EXTRACT_AND_RUN", "1")], &program(vec![abs_s.clone()]))
         }
         "windows" => {
             ensure_wine();
             let prefix = paths::home().join(".wine").to_string_lossy().into_owned();
-            sandbox(&abs, allow, &[("WINEPREFIX", &prefix), ("WINEDEBUG", "-all")], &program(vec!["wine".into(), abs_s.clone()]))
+            sandbox(&abs, kind, allow, &[("WINEPREFIX", &prefix), ("WINEDEBUG", "-all")], &program(if abs_s.to_lowercase().ends_with(".msi") { vec!["wine".into(), "msiexec".into(), "/i".into(), abs_s.clone()] } else { vec!["wine".into(), abs_s.clone()] }))
         }
         "mac" => {
             if !which("darling") {

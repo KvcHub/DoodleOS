@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Maps
+Comment=Maps that work without the internet
+Exec=doodle-app maps
+Icon=doodle-maps
+Categories=Utility;Maps;Education;
+Keywords=map;streets;places;offline;navigation;
+StartupWMClass=org.doodleos.Maps
+StartupNotify=true

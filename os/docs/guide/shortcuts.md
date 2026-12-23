@@ -1,6 +1,6 @@
 # Keyboard shortcuts
 
-The **Super** key is the one with the Windows logo, or ⌘ on a Mac keyboard. **Settings › Keyboard** has this list too.
+The **Super** key is the one with the Windows logo, or ⌘ on a Mac keyboard. **Settings › Keyboard** has this list too, and `Super + K` searches every command by name.
 
 ## Find and open
 
@@ -14,6 +14,8 @@ The **Super** key is the one with the Windows logo, or ⌘ on a Mac keyboard. **
 | `Super + ,` | Settings |
 | `Super + C` | Control Center |
 | `Super + V` | Clipboard history |
+| `Super + K` | Commands: everything in one list |
+| `Super + N` | Notifications |
 
 ## Do something
 
@@ -24,7 +26,11 @@ The **Super** key is the one with the Windows logo, or ⌘ on a Mac keyboard. **
 | `Print Screen` | Screenshot of the screen |
 | `Super + Shift + R` | Start or stop a screen recording |
 | `Super + W` | Writing helper for the selected text |
-| `Super + Shift + Space` | Voice control (comes in a later version) |
+| `Super + Shift + T` | Translate the selected text |
+| `Super + Shift + O` | Copy text from a picture |
+| `Super + .` | Emoji and symbols |
+| `Super + Shift + C` | Live captions on or off |
+| `Super + Shift + Space` | Voice control |
 | `Super + Shift + A` | Ask AI about the screen |
 | `Super + L` | Lock screen |
 
@@ -41,6 +47,7 @@ The **Super** key is the one with the Windows logo, or ⌘ on a Mac keyboard. **
 | `Super + Q` or `Alt + F4` | Close window |
 | `Super + D` | Show desktop |
 | `Super + Z` | Window layouts |
+| `Super + Shift + P` | Small window that stays on top |
 | `Super + Alt + ←` and `Super + Alt + ↑` | Window to top left quarter, window to top right quarter |
 | `Super + Alt + ↓` and `Super + Alt + →` | Window to bottom left quarter, window to bottom right quarter |
 
@@ -55,6 +62,17 @@ A workspace is a desktop of its own, with its own windows.
 | `Super + Ctrl + ←` and `Super + Ctrl + →` | Workspace to the left, workspace to the right |
 | `Super + Ctrl + Shift + ←` and `Super + Ctrl + Shift + →` | Move window one workspace left, move window one workspace right |
 
+## Trackpad gestures
+
+On a laptop trackpad (toggle in **Settings › Mouse & Trackpad**):
+
+| Gesture | What it does |
+|:--|:--|
+| Three fingers left or right | Move to the next or previous workspace |
+| Three fingers up | Open all workspaces (`Super + Tab`) |
+| Three fingers down | Show the desktop |
+| Pinch four fingers in | Open all apps (`Super + A`) |
+
 ## See better
 
 | Press | What it does |
@@ -67,13 +85,14 @@ A workspace is a desktop of its own, with its own windows.
 
 The volume, mute, microphone, brightness and play keys work as you'd expect, and show the level for a moment.
 
-## Inside search
+## Inside search and Files
 
 | Press | What it does |
 |:--|:--|
 | `↑` and `↓` | Choose a result |
 | `Enter` | Open it |
-| `Tab` | Ask the AI |
+| `Tab` | Ask the AI (in Spotlight) |
+| `Space` | Quick Look preview of the selected file (in Files) |
 | `Esc` | Close |
 
 ## Shortcuts of your apps

@@ -1,0 +1,13 @@
+{
+  "name": "doodleos-down",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    { "pattern": "doodleos.kvchub.com/*", "zone_name": "kvchub.com" },
+    { "pattern": "doodleos-dev.kvchub.com/*", "zone_name": "kvchub.com" },
+    { "pattern": "doodleos-switch.kvchub.com/*", "zone_name": "kvchub.com" },
+    { "pattern": "doodleos-cloud.kvchub.com/*", "zone_name": "kvchub.com" }
+  ]
+}

@@ -1,0 +1,16 @@
+#!/bin/sh
+# The kiosk's whole session: one page or one app, full screen, started again when it ends. No desktop, no other windows.
+# Settings › Users › Kiosk (doodle-admin kiosk on) writes /etc/doodleos/kiosk.json. Leave with Ctrl+Alt+Shift+Q.
+export XDG_CURRENT_DESKTOP=DoodleOS:wlroots XDG_SESSION_DESKTOP=doodleos XDG_SESSION_TYPE=wayland
+export MOZ_ENABLE_WAYLAND=1 QT_QPA_PLATFORM="wayland;xcb" GDK_BACKEND=wayland,x11 SDL_VIDEODRIVER=wayland,x11 ELECTRON_OZONE_PLATFORM_HINT=auto
+if [ -r /etc/default/keyboard ]; then . /etc/default/keyboard; export XKB_DEFAULT_LAYOUT="$XKBLAYOUT" XKB_DEFAULT_VARIANT="$XKBVARIANT"; fi
+[ -r /usr/lib/doodle/screen.sh ] && . /usr/lib/doodle/screen.sh
+c=$XDG_RUNTIME_DIR/kiosk; rm -rf "$c"; mkdir -p "$c"
+export DOODLE_KIOSK=$c
+/usr/lib/doodle/kiosk-app --config > "$c/rc.xml" || exit 1
+: > "$c/autostart"; : > "$c/menu.xml"
+n=0
+while [ ! -e "$c/leave" ] && [ $n -lt 20 ]; do
+  t=$(date +%s); labwc -C "$c" -s /usr/lib/doodle/kiosk-app
+  [ $(($(date +%s) - t)) -lt 5 ] && n=$((n + 1)) || n=0      # a screen that doesn't start at all: back to the login screen
+done

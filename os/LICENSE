@@ -77,8 +77,10 @@ our artwork for your version. The numbered sections below are the actual terms.
    a. The antivirus folder is under the GNU General Public License, version 2 or later, because it works with ClamAV. See
       COPYING in that folder. Sections 2 to 6 don't apply to it.
    b. The fonts Inter and Outfit are under the SIL Open Font License 1.1, next to the font files.
-   c. The files in the session/protocols folder have their license inside them.
-   d. Debian, the Linux kernel, the AI models, apps and everything else that DoodleOS installs or downloads keep their own
+   c. The session/labwc folder (our changes to the window manager labwc) is under the GNU General Public License, version 2,
+      like labwc itself. Sections 2 to 6 don't apply to it.
+   d. The files in the session/protocols folder have their license inside them.
+   e. Debian, the Linux kernel, the AI models, apps and everything else that DoodleOS installs or downloads keep their own
       licenses. On an installed system, see /usr/share/doc/PACKAGE/copyright.
 
 
@@ -101,4 +103,4 @@ our artwork for your version. The numbered sections below are the actual terms.
    it doesn't hold, the other parts still do. We may publish newer versions of this license; a copy you already have
    stays under the version it came with.
 
-   Questions, or asking for permission: open an issue at https://github.com/Kvc899/DoodleOS/issues
+   Questions, or asking for permission: open an issue at https://github.com/KvcHub/DoodleOS/issues

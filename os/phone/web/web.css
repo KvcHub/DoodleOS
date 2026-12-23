@@ -1,0 +1,11 @@
+/* Only for the browser: the app windows leave room for the clock and the home bar by themselves. */
+html{height:100%}body{height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);overscroll-behavior:none}
+nav{padding-bottom:calc(6px + env(safe-area-inset-bottom))}.toast{top:calc(14px + env(safe-area-inset-top))}
+@media(min-width:700px){main,nav{width:100%;max-width:560px;margin:0 auto}}
+/* the steps for adding it */
+.hello{display:grid;justify-items:center;text-align:center;gap:10px;margin:min(9vh,72px) auto 14px;max-width:340px}.hello img{width:92px;height:92px;border-radius:24px;margin-bottom:6px}.hello h1{font-size:1.9rem;letter-spacing:-.02em;line-height:1.1;text-wrap:balance}.hello p{font-size:1.06rem;color:var(--soft);text-wrap:pretty}
+.go{min-height:58px;font-size:1.08rem;border-radius:99px}.or{text-align:center;color:var(--soft);margin:2px 0}.big-in{text-align:center;font:600 min(1.06rem,4.4vw)/1.2 ui-monospace,Menlo,monospace;letter-spacing:.02em;padding:18px 8px}
+.steps{list-style:none;margin:0;padding:0;background:var(--card);border-radius:28px;overflow:hidden}.steps li{display:flex;align-items:center;gap:16px;padding:18px 20px}.steps li+li{border-top:1px solid var(--line)}.steps b{display:block;font-size:1.06rem}.steps small{display:block}
+.ic{width:38px;height:38px;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;overflow:visible}.ic .hf{fill:var(--y);stroke:none}@media(prefers-color-scheme:dark){.ic .hf{fill:#857a1e}}
+.wob{animation:wob 1.4s ease-in-out infinite}@keyframes wob{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(5deg)}}
+.scan{position:fixed;inset:0;z-index:20;background:#000;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:16px;padding:24px 24px calc(28px + env(safe-area-inset-bottom))}.scan video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.scan i{position:absolute;left:50%;top:44%;width:min(66vw,300px);aspect-ratio:1;transform:translate(-50%,-50%);border:5px solid var(--y);border-radius:34px 38px 32px 40px;box-shadow:0 0 0 200vmax #0007}.scan p,.scan .b{position:relative}.scan p{font-weight:600}.scan .b{background:#fff;color:#403A1B;min-width:180px;border-radius:99px}

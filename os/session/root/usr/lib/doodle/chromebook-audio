@@ -1,0 +1,35 @@
+#!/bin/sh
+# Sound on Chromebooks that run DoodleOS (with MrChromebox's firmware). Their sound chips need configs regular Linux
+# doesn't ship, and Intel's newer ones the SOF driver. On every other computer this does nothing at all.
+# Runs at every start, before the sound drivers load, so an update of alsa-ucm-conf can't undo it.
+[ "$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null)" = Google ] || exit 0
+SRC=/usr/share/doodle/chromebook-audio
+[ -d "$SRC/ucm2" ] && cp -R "$SRC/ucm2/." /usr/share/alsa/ucm2/
+
+# Intel sound on Comet Lake and newer (Jasper Lake, Tiger Lake, Alder Lake, Alder Lake-N, Raptor Lake, Meteor Lake):
+# the SOF driver. Older ones (Skylake to Gemini Lake) are left as they are: a wrong driver there can harm the speakers.
+CONF=/etc/modprobe.d/doodle-chromebook-audio.conf
+sof=
+for d in /sys/bus/pci/devices/*; do
+  [ "$(cat "$d/vendor" 2>/dev/null)" = 0x8086 ] || continue
+  case "$(cat "$d/class" 2>/dev/null)" in 0x0403*|0x0401*) ;; *) continue ;; esac
+  case "$(cat "$d/device" 2>/dev/null)" in
+    0x02c8|0x06c8|0xa3f0|0x4dc8|0x38c8|0xa0c8|0x43c8|0x51c8|0x51c9|0x51ca|0x51cb|0x51cc|0x51cd|0x51ce|0x51cf|0x54c8|0x7a50|0x7e28|0xa828) sof=1 ;;
+  esac
+done
+if [ -n "$sof" ]; then
+  [ -f "$CONF" ] || printf '# Written by /usr/lib/doodle/chromebook-audio: this Chromebook needs the SOF sound driver.\noptions snd-intel-dspcfg dsp_driver=3\n' > "$CONF"
+  # SOF's sound arrives in larger pieces: a little more room stops crackling
+  W=/etc/wireplumber/wireplumber.conf.d
+  mkdir -p "$W"
+  [ -f "$W/51-doodle-chromebook.conf" ] || cat > "$W/51-doodle-chromebook.conf" <<'C'
+# Written by /usr/lib/doodle/chromebook-audio (Chromebooks with Intel SOF sound only)
+monitor.alsa.rules = [
+  {
+    matches = [ { node.name = "~alsa_output.*" } ]
+    actions = { update-props = { api.alsa.headroom = 4096 } }
+  }
+]
+C
+fi
+exit 0

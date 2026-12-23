@@ -6,5 +6,5 @@ PartOf=graphical-session.target doodle-session.target
 After=graphical-session.target
 
 [Service]
-ExecStart=/usr/libexec/polkit-mate-authentication-agent-1
+ExecStart=/usr/lib/doodle/asker
 Restart=on-failure

@@ -9,15 +9,22 @@ body{display:flex;align-items:flex-end;justify-content:center;padding-bottom:8px
 #dock{--s:52px;display:flex;align-items:flex-end;gap:6px;padding:7px 9px;border-radius:22px;box-shadow:0 12px 36px var(--sh);transition:transform .25s}
 #dock.hide{transform:translateY(calc(100% + 12px))}
 .d{position:relative;width:var(--s);height:var(--s);border-radius:14px;flex:none;transition:transform .15s cubic-bezier(.3,1.4,.6,1)}
-.d:hover{transform:translateY(-6px) scale(1.12)}.d:active{transform:translateY(-2px) scale(1.02)}
+#dock:not(.left) .d:hover{transform:translateY(-6px) scale(1.12)}.d:active{transform:translateY(-2px) scale(1.02)}
 .d .appic,.d>svg{width:100%;height:100%}
 .d.on::after{content:"";position:absolute;left:50%;bottom:-6px;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:var(--ink)}
+.d.came i{position:absolute;right:-4px;bottom:-4px;width:20px;height:20px;border-radius:50%;background:var(--olive);color:var(--paper);display:grid;place-items:center}.d.came i .ic{width:12px;height:12px}.d.came{animation:bounce .6s ease 2}
 .d.bounce{animation:bounce .6s ease 2}
 @keyframes bounce{40%{transform:translateY(-14px)}}
 .d .tip{position:absolute;bottom:calc(100% + 12px);left:50%;transform:translateX(-50%);padding:4px 10px;border-radius:8px;background:var(--olive);color:var(--paper);font-size:12px;font-weight:500;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .1s}
-.d:hover .tip{opacity:1}
+#dock:not(.left) .d:hover .tip{opacity:1}
 .sep{width:1px;align-self:stretch;background:var(--line);margin:4px 2px;flex:none}
+/* resting on an app shows its windows */
+#peek{position:fixed;bottom:calc(var(--s,52px) + 34px);left:0;min-width:200px;max-width:300px;padding:6px;border-radius:16px;box-shadow:0 16px 44px var(--sh);display:none}#peek.on{display:block;animation:rise .12s ease-out}
+.pw{display:flex;align-items:center;gap:8px;width:100%;padding:7px 8px 7px 10px;border-radius:10px;text-align:left;font-size:13px;font-weight:500}.pw:hover,.pw:focus-visible{background:var(--y);color:#403A1B}.pw span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pw small{opacity:.65}
+.pw b{width:22px;height:22px;border-radius:7px;display:grid;place-items:center;opacity:0}.pw:hover b{opacity:1}.pw b:hover{background:rgba(64,58,27,.15)}.pw .ic{width:14px;height:14px}
+#dock.peeking .tip{opacity:0!important}
 </style></head><body>
 <nav id="dock" class="glass" aria-label="Dock"></nav>
+<div id="peek" class="glass" role="menu" aria-label="Windows"></div>
 <script type="module" src="dock.js"></script>
 </body></html>

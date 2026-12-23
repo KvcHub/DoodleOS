@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Weather
+Exec=doodle-app weather
+Icon=doodle-weather
+StartupWMClass=org.doodleos.Weather
+Keywords=weather;forecast;temperature;rain;
+Categories=Utility;

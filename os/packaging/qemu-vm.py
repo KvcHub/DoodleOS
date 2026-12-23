@@ -10,7 +10,9 @@
   qemu-vm.py serial TEXT          type TEXT + Enter on the serial console (e.g. a disk password asked there)
 
 Options (environment): VM_DIR (default ~/.cache/doodle-vm), VM_MEM (6144), VM_CPUS (4), VM_DISK_GB (40),
-VM_SECURE=1 (amd64: Secure Boot firmware), VM_FRESH=1 (new empty disk and firmware settings), VM_VNC=:5.
+VM_SECURE=1 (amd64: Secure Boot firmware), VM_FRESH=1 (new empty disk and firmware settings), VM_VNC=:5,
+VM_ISO_AS=usb (the image as a USB stick instead of a DVD),
+VM_WINDOW=cocoa,zoom-to-fit=off (a window to use it by hand, on a Mac; closing it switches the machine off).
 VM_FW_CODE / VM_FW_VARS: other firmware, and the settings file a new VM starts from. QEMU's own Secure Boot
 firmware has no keys, so nothing is checked; to check start-up the way a PC does (Microsoft's keys, Secure
 Boot on), use Debian's: VM_SECURE=1 VM_FW_CODE=.../OVMF_CODE_4M.secboot.fd VM_FW_VARS=.../OVMF_VARS_4M.ms.fd
@@ -68,15 +70,27 @@ def start(arch, iso=None):
             "-drive", f"if=pflash,format=raw,readonly=on,file={code}", "-drive", f"if=pflash,format=raw,file={vars_}",
             "-drive", f"if=none,id=d0,file={disk},format=qcow2", "-device", "nvme,drive=d0,serial=DOODLE0001,bootindex=1",
             "-device", "qemu-xhci", "-device", "usb-kbd", "-device", "usb-tablet",
-            "-netdev", "user,id=n0", "-device", "virtio-net-pci,netdev=n0",
-            "-device", "virtio-rng-pci", "-audiodev", "none,id=snd",
-            "-qmp", f"unix:{QMP},server,nowait", "-display", "none",
+            # VM_FWD=18230-1823,…: ports of this computer that lead to the machine's
+            "-netdev", "user,id=n0" + "".join(f",hostfwd=tcp:127.0.0.1:{f.replace('-', '-:')}" for f in os.environ.get("VM_FWD", "").split(",") if f), "-device", "virtio-net-pci,netdev=n0",
+            # VM_AUDIO=file.wav: a sound card, and what it plays goes into this file
+            "-device", "virtio-rng-pci", "-audiodev", f"wav,id=snd,path={os.environ['VM_AUDIO']}" if os.environ.get("VM_AUDIO") else "none,id=snd",
+            *(["-device", "intel-hda", "-device", "hda-output,audiodev=snd"] if os.environ.get("VM_AUDIO") else []),
+            "-qmp", f"unix:{QMP},server,nowait", "-display", os.environ.get("VM_WINDOW") or "none",
             # serial port: logged to serial.log, and writable through serial.sock (qemu-vm.py serial TEXT)
             "-chardev", f"socket,id=ser0,path={DIR / 'serial.sock'},server=on,wait=off,logfile={DIR / 'serial.log'}",
             "-serial", "chardev:ser0"]
+    if os.environ.get("VM_CABLE"):       # VM_CABLE=listen:4100 in one machine and connect:4100 in another: a network cable between the two
+        how, port = os.environ["VM_CABLE"].split(":")
+        cmd += ["-netdev", f"socket,id=n1,{how}=127.0.0.1:{port}", "-device", f"virtio-net-pci,netdev=n1,mac=52:54:00:aa:00:0{1 if how == 'listen' else 2}"]
+        if os.environ.get("VM_ALONE"):   # …and nothing else
+            i = cmd.index("user,id=n0") - 1
+            del cmd[i:i + 4]
     if os.environ.get("VM_VNC"):
         cmd += ["-vnc", os.environ["VM_VNC"]]
-    if iso:
+    if iso and os.environ.get("VM_ISO_AS") == "usb":     # the image as a USB stick that says it isn't removable (like many do)
+        cmd += ["-drive", f"if=none,id=us,file={Path(iso).resolve()},format=raw,readonly=on",
+                "-device", "usb-storage,drive=us,removable=off,bootindex=0"]
+    elif iso:
         cmd += ["-drive", f"if=none,id=cd,file={Path(iso).resolve()},format=raw,readonly=on,media=cdrom",
                 "-device", "virtio-scsi-pci", "-device", "scsi-cd,drive=cd,bootindex=0"]
     QMP.unlink(missing_ok=True)

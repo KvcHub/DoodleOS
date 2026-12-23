@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Calendar</title>
+<link rel="stylesheet" href="../../ui/kit.css"><link rel="stylesheet" href="../../ui/app.css">
+<style>
+#view{flex:1;min-height:0;display:flex;flex-direction:column}
+.heads{display:grid;grid-template-columns:repeat(7,1fr);flex:none;font-size:12px;font-weight:600;color:var(--soft)}.heads span{padding:6px 10px}
+.month{flex:1;display:grid;grid-template-columns:repeat(7,1fr);grid-auto-rows:1fr;min-height:0;border-top:1px solid var(--line)}
+.day{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:4px;overflow:hidden;display:flex;flex-direction:column;gap:2px;min-height:0}.day:nth-child(7n){border-right:0}
+.day.out{background:color-mix(in srgb,var(--bg) 60%,transparent)}.day.out>b{opacity:.45}.day.drop{box-shadow:inset 0 0 0 2px var(--y)}
+.day>b{font-size:12px;font-weight:600;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;flex:none}.day.today>b{background:var(--y);color:#403A1B}
+.day:focus-visible{outline-offset:-2px}
+@media (max-width:860px){.ev time{display:none}#find{width:130px}}
+.ev{display:flex;align-items:center;gap:5px;font-size:12px;line-height:1.35;padding:1px 6px;border-radius:6px;background:color-mix(in srgb,var(--c) 28%,transparent);white-space:nowrap;overflow:hidden;text-align:left;width:100%;flex:none}
+.ev.whole{background:var(--c);color:#403A1B;font-weight:500}.ev i{width:7px;height:7px;border-radius:50%;background:var(--c);flex:none}.ev span{overflow:hidden;text-overflow:ellipsis}.ev time{color:var(--soft);font-variant-numeric:tabular-nums}
+.ev.from{border-top-left-radius:0;border-bottom-left-radius:0;margin-left:-4px;width:calc(100% + 4px)}.ev.on{border-top-right-radius:0;border-bottom-right-radius:0;margin-right:-4px;width:calc(100% + 4px)}.ev.from.on{width:calc(100% + 8px)}
+.more{font-size:11px;color:var(--soft);text-align:left;padding:0 6px;font-weight:600}
+.wk{display:grid;grid-template-columns:52px repeat(7,1fr)}.wk>div{border-left:1px solid var(--line);min-width:0}.wk .wh{padding:6px 8px;font-size:12px;font-weight:600;color:var(--soft);border-left:1px solid var(--line)}.wk .wh b{font-size:18px;color:var(--ink);display:block;font-family:var(--f-head)}.wk .wh.today b{color:#403A1B;background:var(--y);border-radius:8px;width:max-content;padding:0 8px}
+.alls{border-top:1px solid var(--line);border-bottom:1px solid var(--line);flex:none;max-height:110px;overflow:auto}.alls>div{padding:3px;display:flex;flex-direction:column;gap:2px;min-height:26px}
+.hours{flex:1;overflow:auto;position:relative}.hours .wk{position:relative;height:1152px}.hours .col7{position:relative;background:repeating-linear-gradient(to bottom,transparent 0 47px,var(--line) 47px 48px)}.hours .lab{position:relative;border:0}.hours .lab span{position:absolute;right:8px;font-size:11px;color:var(--soft);transform:translateY(-50%)}
+.slot{position:absolute;border-radius:8px;background:color-mix(in srgb,var(--c) 45%,var(--win));border-left:4px solid var(--c);padding:2px 6px;font-size:12px;line-height:1.3;text-align:left;overflow:hidden;display:block}.slot b{display:block;font-weight:600}
+.nowline{position:absolute;left:0;right:0;height:2px;background:var(--danger);z-index:3}
+.cols{display:flex;gap:8px}.cols button{width:26px;height:26px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(64,58,27,.25)}.cols [aria-pressed=true]{outline:2px solid var(--ink);outline-offset:2px}
+#find{width:180px}.agenda{overflow:auto;padding:10px 24px 30px}.agenda h3{margin:18px 0 6px}
+</style></head><body>
+<div class="bar"><button class="btn icon" id="prev" aria-label="Earlier"></button><button class="btn" id="today">Today</button><button class="btn icon" id="next" aria-label="Later"></button><h1 id="title"></h1><span class="grow"></span>
+<input class="field" id="find" placeholder="Find an event" aria-label="Find an event"><div class="seg" id="mode" role="group"><button data-v="month">Month</button><button data-v="week">Week</button></div>
+<label class="btn" tabindex="0" title="Calendars from Google, Apple or Outlook (.ics)">Import…<input type="file" id="imp" accept=".ics,text/calendar" hidden></label><button class="btn" id="exp">Export</button><button class="btn primary" id="new">New event</button></div>
+<div id="view"></div>
+<dialog id="dlg"><form method="dialog" class="form" id="form">
+<h2 id="dt">New event</h2>
+<input class="field" name="title" placeholder="What?" maxlength="200" autocomplete="off" aria-label="Name">
+<label><span>All day</span><input type="checkbox" class="switch" name="whole"></label>
+<label><span>Starts</span><div class="two"><input class="field" type="date" name="day"><input class="field" type="time" name="from"></div></label>
+<label><span>Ends</span><div class="two"><input class="field" type="date" name="last"><input class="field" type="time" name="to"></div></label>
+<label><span>Repeat</span><select class="field" name="repeat"><option value="none">Never</option><option value="day">Every day</option><option value="weekday">Every weekday</option><option value="week">Every week</option><option value="two-weeks">Every two weeks</option><option value="month">Every month</option><option value="year">Every year</option></select></label>
+<label id="untilrow"><span>Until</span><input class="field" type="date" name="until"></label>
+<label><span>Remind me</span><select class="field" name="remind"><option value="-1">No</option><option value="0">When it starts</option><option value="5">5 minutes before</option><option value="10">10 minutes before</option><option value="15">15 minutes before</option><option value="30">30 minutes before</option><option value="60">1 hour before</option><option value="120">2 hours before</option><option value="1440">1 day before</option><option value="2880">2 days before</option><option value="10080">1 week before</option></select></label>
+<label><span>Where</span><input class="field" name="where" maxlength="200" autocomplete="off"></label>
+<label><span>Notes</span><textarea class="field" name="note" maxlength="4000" rows="2"></textarea></label>
+<label><span>Colour</span><div class="cols" id="cols"></div></label>
+<p class="err" id="err"></p>
+<div class="foot"><button type="button" class="btn danger" id="del">Delete</button><span class="grow"></span><button type="button" class="btn ghost" id="cancel">Cancel</button><button type="submit" class="btn primary" id="save">Save</button></div></form></dialog>
+<dialog id="ask"><h2 id="askq"></h2><p class="muted">This event repeats.</p><div class="foot"><button class="btn ghost" data-v="">Cancel</button><span class="grow"></span><button class="btn" data-v="all">All of them</button><button class="btn primary" data-v="one">Only this one</button></div></dialog>
+<script type="module" src="calendar.js"></script>
+</body></html>

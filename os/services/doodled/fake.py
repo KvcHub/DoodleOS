@@ -13,9 +13,10 @@ S = {
     "bluetooth": {"available": True, "on": True, "scanning": False,
                   "devices": [{"mac": "AA:BB:CC:11:22:33", "name": "Headphones", "paired": True, "connected": True, "icon": "audio-headphones", "battery": 72},
                               {"mac": "AA:BB:CC:44:55:66", "name": "Keyboard", "paired": True, "connected": False, "icon": "input-keyboard", "battery": None}]},
-    "sound": {"outputs": [{"id": 40, "name": "Speakers", "default": True}, {"id": 41, "name": "Headphones", "default": False}],
+    "sound": {"startup": True, "outputs": [{"id": 40, "name": "Speakers", "default": True}, {"id": 41, "name": "Headphones", "default": False}],
               "inputs": [{"id": 50, "name": "Built-in microphone", "default": True}],
-              "volume": 0.55, "muted": False, "in_volume": 0.8, "in_muted": False},
+              "volume": 0.55, "muted": False, "in_volume": 0.8, "in_muted": False,
+              "apps": [{"key": "chromium.desktop", "name": "Chromium", "icon": "chromium", "ids": [70], "volume": 0.9, "muted": False}, {"key": "spotify", "name": "Music", "icon": "", "ids": [71], "volume": 0.35, "muted": False}]},
     "display": {"outputs": [{"name": "eDP-1", "label": "Built-in display", "enabled": True, "scale": 1.5, "transform": "normal", "x": 0, "y": 0, "builtin": True,
                              "modes": [{"w": 2560, "h": 1600, "hz": 60.0, "current": True, "preferred": True}, {"w": 1920, "h": 1200, "hz": 60.0, "current": False, "preferred": False}]}],
                 "brightness": 70, "night_light": False, "night_temp": 4000, "night_when": "fixed", "night_from": "19:00", "night_to": "07:00", "tone": 6500, "sunset": True},
@@ -81,7 +82,12 @@ def act(section, a, x):
     elif section == "sound":
         key = "in_" if x.get("input") else ""
         if a == "volume": s[key + "volume"] = float(x["value"])
+        if a == "startup": s["startup"] = bool(x.get("on"))
         if a == "mute": s[key + "muted"] = not s[key + "muted"] if "on" not in x else bool(x["on"])
+        for p in s["apps"]:
+            if p["ids"] == x.get("ids"):
+                if a == "app_volume": p.update(volume=float(x["value"]), muted=False)
+                if a == "app_mute": p["muted"] = bool(x.get("on"))
         if a == "default":
             for d in s["outputs"] + s["inputs"]:
                 if d["id"] == x["id"]: d["default"] = True
@@ -118,6 +124,8 @@ def act(section, a, x):
         if a == "install_wine": s["wine"] = True
         if a == "remove_wine": s["wine"] = False
         if a == "settings": store.update("compat", {"ask_every_time": bool(x.get("ask_every_time"))})
+    elif section == "notifications" and a == "set":
+        s.update(store.update("notifications", {k: x[k] for k in ("history", "quiet_sharing", "history_skip") if k in x}))
     elif section == "notifications":
         s["dnd"] = bool(x.get("on")); store.update("notifications", {"dnd": s["dnd"]})
     elif section == "printers":

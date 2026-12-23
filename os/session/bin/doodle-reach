@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""doodle-reach: one mouse and keyboard for two DoodleOS computers (Settings › One Mouse & Keyboard), this computer's side.
+
+    doodle-reach right|left
+
+A see-through strip one point wide waits at that edge of the screen. When the pointer runs into it, a see-through cover
+goes over the whole screen, holds the pointer still and takes the keyboard (also Super shortcuts), and everything the
+mouse and keys do is printed, one JSON line each, for doodled to send to the other computer:
+    {"go": Y}  the pointer went over, Y from 0 (top) to 1       {"m": [DX, DY]}  it moved
+    {"b": [CODE, 0|1]}  a button      {"s": [DX, DY]}  scrolling      {"k": [CODE, 0|1]}  a key (Linux key codes)
+On stdin, "back" gives the mouse and keyboard back here (the pointer comes back a little away from the edge), "quit" ends.
+doodled decides when it's time to come back: at the other screen's far edge, or with Ctrl + Alt + Esc.
+"""
+import json
+import os
+import select
+import signal
+import sys
+import time
+
+sys.path.insert(0, os.environ.get("DOODLE_PROTOCOLS", "/usr/lib/doodle/protocols"))
+from pywayland.client import Display                      # noqa: E402
+from pywayland.protocol.wayland import WlCompositor, WlSeat, WlShm  # noqa: E402
+from doodleproto.wlr_layer_shell_unstable_v1 import ZwlrLayerShellV1  # noqa: E402
+from doodleproto.pointer_constraints_unstable_v1 import ZwpPointerConstraintsV1  # noqa: E402
+from doodleproto.relative_pointer_unstable_v1 import ZwpRelativePointerManagerV1  # noqa: E402
+from doodleproto.keyboard_shortcuts_inhibit_unstable_v1 import ZwpKeyboardShortcutsInhibitManagerV1  # noqa: E402
+from doodleproto.wlr_virtual_pointer_unstable_v1 import ZwlrVirtualPointerManagerV1  # noqa: E402
+
+EDGE = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] in ("left", "right") else "right"
+TOP, BOTTOM, LEFT, RIGHT = 1, 2, 4, 8
+g, st = {}, {"away": None, "since": 0.0, "strip_h": 1, "cover": (0, 0)}
+
+def say(d):
+    sys.stdout.write(json.dumps(d) + "\n")
+    sys.stdout.flush()
+
+def now():
+    return int(time.monotonic() * 1000) & 0xFFFFFFFF
+
+def clear_buffer(surf, w, h):
+    fd = os.memfd_create("clear", os.MFD_CLOEXEC)
+    os.ftruncate(fd, max(1, w * h * 4))                  # zeros: see-through
+    pool = g["shm"].create_pool(fd, max(1, w * h * 4))
+    buf = pool.create_buffer(0, w, h, w * 4, 0)
+    surf.attach(buf, 0, 0)
+    surf.damage(0, 0, w, h)
+    surf.commit()
+    pool.destroy()
+    os.close(fd)
+
+def layer(name, anchor, size, keyboard):
+    surf = g["comp"].create_surface()
+    l = g["shell"].get_layer_surface(surf, None, 3, name)
+    l.set_anchor(anchor)
+    l.set_size(*size)
+    l.set_exclusive_zone(-1)
+    l.set_keyboard_interactivity(keyboard)
+    def configure(obj, serial, w, h):
+        obj.ack_configure(serial)
+        if name == "doodle-reach-edge":
+            st["strip_h"] = h or 1
+        else:
+            st["cover"] = (w, h)
+        clear_buffer(surf, w or 1, h or 1)
+    l.dispatcher["configure"] = configure
+    l.dispatcher["closed"] = lambda *_: None
+    surf.commit()
+    return surf, l
+
+def go(y):
+    """The pointer ran into the edge: cover the screen, hold the pointer, take the keyboard."""
+    if st["away"] or time.monotonic() - st["since"] < 0.6:
+        return
+    surf, l = layer("doodle-reach-cover", TOP | BOTTOM | LEFT | RIGHT, (0, 0), 1)
+    a = {"surf": surf, "layer": l, "lock": None, "inhibit": None}
+    if "inhibit" in g:
+        a["inhibit"] = g["inhibit"].inhibit_shortcuts(surf, g["seat"])
+    st["away"] = a
+    say({"go": round(max(0.0, min(1.0, y / max(1, st["strip_h"]))), 4)})
+
+def back():
+    a = st["away"]
+    if not a:
+        return
+    st["away"], st["since"] = None, time.monotonic()
+    for k in ("lock", "inhibit"):
+        if a[k]:
+            a[k].destroy()
+    a["layer"].destroy()
+    a["surf"].destroy()
+    # the pointer comes back a little away from the edge, so it doesn't go straight over again
+    w, h = st["cover"]
+    if w and h and g.get("vptr"):
+        g["vptr"].motion_absolute(now(), w - 40 if EDGE == "right" else 40, int(st.get("y", 0.5) * h), w, h)
+        g["vptr"].frame()
+
+def main():
+    d = Display()
+    d.connect()
+    reg = d.get_registry()
+    want = {"wl_compositor": ("comp", WlCompositor, 4), "wl_shm": ("shm", WlShm, 1), "wl_seat": ("seat", WlSeat, 5),
+            "zwlr_layer_shell_v1": ("shell", ZwlrLayerShellV1, 3), "zwp_pointer_constraints_v1": ("constraints", ZwpPointerConstraintsV1, 1),
+            "zwp_relative_pointer_manager_v1": ("relative", ZwpRelativePointerManagerV1, 1),
+            "zwp_keyboard_shortcuts_inhibit_manager_v1": ("inhibit", ZwpKeyboardShortcutsInhibitManagerV1, 1),
+            "zwlr_virtual_pointer_manager_v1": ("vpm", ZwlrVirtualPointerManagerV1, 1)}
+    def on_global(r, name, iface, version):
+        if iface in want and want[iface][0] not in g:
+            k, cls, v = want[iface]
+            g[k] = r.bind(name, cls, min(v, version))
+    reg.dispatcher["global"] = on_global
+    d.roundtrip()
+    missing = [k for k in ("comp", "shm", "seat", "shell", "constraints", "relative") if k not in g]
+    if missing:
+        sys.stderr.write(f"doodle-reach: the compositor lacks {', '.join(missing)}\n")
+        return 1
+    if "vpm" in g:
+        g["vptr"] = g["vpm"].create_virtual_pointer(g["seat"])
+
+    ptr, kb = g["seat"].get_pointer(), g["seat"].get_keyboard()
+    rel = g["relative"].get_relative_pointer(ptr)
+    edge_surf, _edge = layer("doodle-reach-edge", TOP | BOTTOM | (RIGHT if EDGE == "right" else LEFT), (1, 0), 0)
+
+    def enter(_p, serial, surf, x, y):
+        a = st["away"]
+        if surf == edge_surf:
+            st["y"] = float(y) / max(1, st["strip_h"])
+            go(float(y))
+        elif a and surf == a["surf"]:
+            ptr.set_cursor(serial, None, 0, 0)                 # no pointer here while it's over there
+            if not a["lock"]:
+                a["lock"] = g["constraints"].lock_pointer(surf, ptr, None, 2)
+    ptr.dispatcher["enter"] = enter
+    ptr.dispatcher["leave"] = lambda *_: None
+    ptr.dispatcher["motion"] = lambda *_: None
+    ptr.dispatcher["button"] = lambda _p, _s, _t, b, state: st["away"] and say({"b": [b, 1 if state else 0]})
+    ptr.dispatcher["axis"] = lambda _p, _t, axis, v: st["away"] and say({"s": [float(v), 0] if axis == 1 else [0, float(v)]})
+    rel.dispatcher["relative_motion"] = lambda _r, _hi, _lo, dx, dy, _ux, _uy: st["away"] and say({"m": [round(float(dx), 2), round(float(dy), 2)]})
+    kb.dispatcher["keymap"] = lambda _k, _f, fd, _n: os.close(fd)
+    kb.dispatcher["key"] = lambda _k, _s, _t, key, state: st["away"] and say({"k": [key, 1 if state else 0]})
+    for ev in ("enter", "leave", "modifiers", "repeat_info"):
+        kb.dispatcher[ev] = lambda *_: None
+    d.roundtrip()
+
+    fd, buf = d.get_fd(), ""
+    while True:
+        d.flush()
+        r, _, _ = select.select([fd, sys.stdin], [], [])
+        if fd in r and d.dispatch(block=True) == -1:
+            return 1
+        if sys.stdin in r:
+            chunk = os.read(sys.stdin.fileno(), 4096).decode(errors="ignore")
+            if not chunk:
+                return 0
+            buf += chunk
+            while "\n" in buf:
+                line, buf = buf.split("\n", 1)
+                if line.strip() == "back":
+                    back()
+                elif line.strip() == "quit":
+                    back()
+                    d.flush()
+                    return 0
+
+if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, lambda *_: os._exit(0))
+    try:
+        rc = main() or 0
+    except Exception as e:                                     # the screen is gone (logging out)
+        print(f"doodle-reach: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
+        rc = 1
+    sys.stdout.flush()
+    os._exit(rc)

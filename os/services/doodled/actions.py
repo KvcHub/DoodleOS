@@ -21,6 +21,7 @@ import apps
 import capture
 import energy
 import focus
+import memory
 import session
 import store
 import system
@@ -137,18 +138,29 @@ def open_app(name):
         hooks["open_app"](a)
     return f"Opened {a['name']}."
 
-@action("Open a page of Settings.", r"settings?|preferences|change|set ?up|configure|printer|password|wallpaper|keyboard|mouse", page="what it's about, like wifi, sound or printers")
+@action("Open a page of Settings.", r"settings?|preferences|change|set ?up|configure|printer|password|wallpaper|keyboard|mouse|doodle drop|remote lock|family|phone", page="what it's about, like wifi, sound, drop, remotelock or printers")
 def open_settings(page):
     want = str(page).lower().strip()
     pane = next((p for p, t, k in hooks["panes"]() if want in (p, t.lower()) or want in k.split()), None) or next((p for p, t, k in hooks["panes"]() if want and (want in t.lower() or want in k)), "")
     hooks["open_settings"](pane)
     return f"Opened Settings{' at ' + pane if pane else ''}."
 
-@action("Open one of the person's files in its app.", r"open|show|play|view", path="path from find_files")
+@action("Open one of the person's files in its app.", r"open|show|play|view", path="path from find_files",
+        small=True, ask=lambda path: card(f"Open “{_home(path).name}”?", _short(_home(path)), yes="Open"))
 def open_file(path):
     p = _home(path)
     hooks["open_path"](str(p))
     return f"Opened {p.name}."
+
+@action("Stream one of the person's files live with Doodle Drop (creates an end-to-end encrypted link and QR code with zero cloud storage).",
+        r"doodle drop|\bdrop\b|send|share|stream|beam|link|wormhole|airdrop", path="path from find_files",
+        ask=lambda path: card(f"Send {_short(_home(path))} with Doodle Drop?", "Opens a live end-to-end encrypted stream. Nothing is stored in the cloud.", yes="Create link"))
+def send_with_doodle_drop(path):
+    import drop
+    p = _home(path)
+    st = drop.start_send(str(p), open_pane=True)
+    a = st.get("active") or {}
+    return f"Doodle Drop is ready for {p.name} (Code {a.get('code', '')}, Key {a.get('secret', '')}). Settings › Doodle Drop is open with the QR code."
 
 # ---------------------------------------------------------------- changing (a card first)
 @action("Light mode, dark mode or automatic.", r"dark|light|theme|appearance|mode|auto", small=True, mode=("light", "dark", "auto"), ask=lambda mode: card(f"Turn on {mode} mode?", yes="Turn on"))
@@ -321,6 +333,11 @@ def move_file(path, to):
     shutil.move(str(src), str(dst))
     return f"It's now {_short(dst)}."
 
+@action("Plan a job with many files at once: sort or tidy a folder, rename files after their contents, find duplicates, make pictures smaller, join PDFs, zip, or read files for a table or a summary. Opens a window with the plan; nothing changes until the person says yes there.",
+        r"\b(sort|tidy|organi[sz]e|clean up|rename|duplicates?|twice|receipts|invoices|table|spreadsheet|all (the |my )?\w+|summar\w+|zip|join|merge|smaller|convert|every)\b", request="the whole request in the person's own words")
+def start_job(request):
+    return hooks["job"](request)
+
 @action("Put one of the person's files or folders in the Trash (it can be put back).", r"delete|remove|trash|throw|get rid|clean", path="path from find_files", ask=lambda path: card(f"Move “{_home(path).name}” to the Trash?", f"From {_short(_home(path).parent)}. You can put it back from the Trash.", yes="Move to Trash", danger=True))
 def trash_file(path):
     p = _home(path)
@@ -355,6 +372,27 @@ def search_web(query):
     return "The results are open in the browser."
 
 _found = {}
+def _remember_card(a):
+    return card("Remember this?", a.get("text", ""), yes="Remember")
+
+def _forget_card(a):
+    hits = memory.find(a.get("about", ""))
+    if not hits:
+        raise ValueError("There is no note about that.")
+    return card("Forget this?", *[n["text"] for n in hits[:6]], yes="Forget", danger=True)
+
+@action("Keep a fact about the person for later conversations, when they ask to remember something about them.", r"remember|don.?t forget|keep in mind|my name is|from now on|call me", ask=_remember_card, text="the fact, as one short sentence")
+def remember(text):
+    if not store.get("memory")["on"]:
+        raise ValueError("Memory is off. The person can turn it on in Settings, AI.")
+    return f"Remembered: {memory.add(text)}"
+
+@action("Forget something that was remembered about the person.", r"forget|don.?t remember|remove .*memory", ask=_forget_card, about="words from the note")
+def forget(about):
+    hits = memory.find(about)
+    memory.remove([n["id"] for n in hits])
+    return f"Forgot {len(hits)} note{'s' * (len(hits) != 1)}."
+
 def _store_app(name):
     k = str(name).lower().strip()
     if k not in _found:
@@ -382,6 +420,9 @@ def power(what):
 
 # ---------------------------------------------------------------- choosing, checking, asking, doing
 ENGLISH = re.compile(r"\b(the|my|please|you|your|what|how|it|and|this|that|with|turn|open|delete|set|make|give|show|hi|hello|hey|thanks?|ok|okay|yes|is|are)\b", re.I)
+# Something with many files at once. "Move taxes.pdf" isn't: there's one name with an ending
+MANY = re.compile(r"^(?!.*\w\.(pdf|docx?|txt|jpe?g|png|xlsx?|zip|mp[34])\b)(?=.*\b(files|scans|downloads|photos|pictures|images|pdfs|documents|receipts|invoices|folders?|duplicates?|screenshots|videos|songs|everything)\b)"
+                  r".*\b(sort|tidy|organi[sz]e|clean up|rename|name|(a |the )?(table|spreadsheet|list|summary) (of|from)|summari[sz]e|duplicates?|twice|zip|pack|join|merge|combine|smaller|shrink|resize|convert)\b", re.I | re.S)
 FILE_ACTIONS = ("read_file", "open_file", "move_file", "trash_file")
 
 def choose(text, said=None):
@@ -392,6 +433,8 @@ def choose(text, said=None):
     said = text if said is None else said
     if not ENGLISH.search(said) and len(said) <= 300 and (not said.isascii() or len(said.split()) > 1):
         return [a["schema"] for a in ACTIONS.values()]
+    if MANY.search(said):
+        return [ACTIONS["start_job"]["schema"]]   # small models would start looking for a file called "scans"
     hit = [n for n, a in ACTIONS.items() if a["words"].search(text)][:16]
     if any(n in FILE_ACTIONS for n in hit) and "find_files" not in hit:
         hit.insert(0, "find_files")           # the others need the path it gives

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Clock
+Exec=doodle-app clock
+Icon=doodle-clock
+StartupWMClass=org.doodleos.Clock
+Keywords=alarm;timer;stopwatch;world clock;time;
+Categories=Utility;Clock;

@@ -6,14 +6,17 @@ serves the shell's HTML plus a JSON API. Every API call needs the session
 token (an HttpOnly, SameSite=Strict cookie the native host sets, or a header
 for doodlectl), so neither websites nor other users can reach it.
 """
+import errno
 import json
 import mimetypes
 import os
 import pwd
 import re
 import secrets
+import select
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import threading
@@ -27,35 +30,84 @@ from urllib.parse import parse_qs, quote, urlparse
 
 sys.path.insert(0, str(Path(__file__).parent))
 import access  # noqa: E402
+import archive  # noqa: E402
 import account  # noqa: E402
 import actions  # noqa: E402
 import appperms  # noqa: E402
+import answers  # noqa: E402
 import apps    # noqa: E402
 import av      # noqa: E402
 import appstore  # noqa: E402
 import backup  # noqa: E402
+import bio  # noqa: E402
+import bootmenu  # noqa: E402
+import boxes   # noqa: E402
 import builds  # noqa: E402
+import calendar_  # noqa: E402
+import camera  # noqa: E402
+import captions  # noqa: E402
 import capture  # noqa: E402
+import cleaner  # noqa: E402
 import clip    # noqa: E402
 import cloud   # noqa: E402
 import crash   # noqa: E402
+import crypt   # noqa: E402
+import daylight  # noqa: E402
+import desk    # noqa: E402
 import devmode  # noqa: E402
+import drop  # noqa: E402
 import dstore  # noqa: E402
+import emoji   # noqa: E402
+import effects  # noqa: E402
 import energy  # noqa: E402
+import family  # noqa: E402
 import filesearch  # noqa: E402
 import focus   # noqa: E402
+import fonts   # noqa: E402
 import gaming  # noqa: E402
+import guests  # noqa: E402
 import hardware  # noqa: E402
+import health  # noqa: E402
+import help  # noqa: E402
+import phone  # noqa: E402
+import phoneplus  # noqa: E402
+import phonerelay  # noqa: E402
 import install  # noqa: E402
+import jobs  # noqa: E402
+import maps    # noqa: E402
+import memory  # noqa: E402
 import models  # noqa: E402
+import mover  # noqa: E402
+import moverplus  # noqa: E402
+import nearby  # noqa: E402
+import netapps  # noqa: E402
+import notifs  # noqa: E402
+import pad     # noqa: E402
+import palette  # noqa: E402
+import passwords  # noqa: E402
 import perms   # noqa: E402
+import pdfedit  # noqa: E402
+import photos  # noqa: E402
+import pickup  # noqa: E402
+import reach  # noqa: E402
+import remotelock  # noqa: E402
+import reset  # noqa: E402
+import screen2  # noqa: E402
+import readtext  # noqa: E402
+import scan    # noqa: E402
 import sdk     # noqa: E402
 import session  # noqa: E402
 import shortcuts  # noqa: E402
+import smart   # noqa: E402
+import startup  # noqa: E402
 import store   # noqa: E402
 import terminal  # noqa: E402
 import themes  # noqa: E402
+import traces  # noqa: E402
+import versions  # noqa: E402
 import voice   # noqa: E402
+import whatsnew  # noqa: E402
+import smallapps  # noqa: E402
 import widgets  # noqa: E402
 import writer  # noqa: E402
 from router import route  # noqa: E402
@@ -68,7 +120,7 @@ else:
 import system  # noqa: E402  (helpers + section table)
 
 UID = os.getuid() if hasattr(os, "getuid") else 1000
-PORT = int(os.environ.get("DOODLE_PORT") or 20000 + UID % 10000 * 2)
+PORT = int(os.environ.get("DOODLE_PORT") or 20000 + (UID % 4000) * 10)
 RUNNER = f"http://127.0.0.1:{PORT + 1}"
 SHELL_DIR = Path(os.environ.get("DOODLE_SHELL") or (Path(__file__).resolve().parents[2] / "shell" if DEV else "/usr/share/doodle/shell"))
 OPEN_BIN = os.environ.get("DOODLE_OPEN") or shutil.which("doodle-open") or "/usr/bin/doodle-open"
@@ -79,11 +131,19 @@ SKIP_DIRS = {"node_modules", ".git", "__pycache__", "venv", ".venv"}
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://dl.flathub.org; "
        "font-src 'self' data:; connect-src 'self'; worker-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'self'; "
        "form-action 'self'; frame-ancestors 'self'")
+# Music plays radio and free music straight from the internet, and shows station pictures (sound and pictures only).
+CSP_MUSIC = CSP.replace("default-src 'self';", "default-src 'self'; media-src 'self' blob: https: http:;").replace("img-src 'self' data: blob:", "img-src 'self' data: blob: https:")
+CSP_RAW = "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'; frame-ancestors 'self'"
 
 # Parts with their own addresses: each may have GET {path: fn(query)}, POST {path: fn(body)} and
 # SECTION {name: (get, act)} for /api/sys/<name>. A ValueError's words are shown to the person.
-FEATURES = [access, account, actions, appperms, backup, builds, capture, crash, devmode, dstore, filesearch, focus, gaming, hardware, terminal, themes, voice, widgets, writer]
+FEATURES = [access, account, actions, archive, appperms, backup, bio, bootmenu, boxes, builds, calendar_, camera, captions, capture, cleaner, crash, crypt, daylight, desk, devmode, drop, dstore, emoji, family, filesearch, focus, fonts, gaming, guests,
+            hardware, health, help, jobs, maps, memory, mover, nearby, netapps, notifs, pad, palette, passwords, pdfedit, phone, phoneplus, phonerelay, photos, pickup, reach, readtext, remotelock, reset, scan, screen2, smallapps, smart, startup, terminal, themes, traces, versions, voice, whatsnew, widgets, writer]
 GETS, POSTS, SECTIONS = {}, {}, {}
+# Whole files sent to us as they are (/api/upload/<kind>?name=…): {kind: fn(name, bytes, query)}. And answers that aren't JSON.
+UPLOADS = {"fonts": lambda n, d, _q: {"added": fonts.add([(n, d)])}, "calendar": lambda _n, d, _q: calendar_.act({"action": "import", "text": d.decode("utf-8", "replace")}), **pad.UPLOAD, **dstore.UPLOAD, **photos.UPLOAD, **pdfedit.UPLOAD}
+RAW = {**phoneplus.RAW, **photos.RAW, **pdfedit.RAW, **smallapps.RAW, "dstore/icon": dstore.icon, "themes/picture": themes.picture, "camera/picture": camera.picture, "scan/picture": scan.picture, "versions/file": versions.content, "maps/tile": lambda q: (maps.tile(q), "application/octet-stream")}
+MOST_UPLOAD = 100_000_000
 for _m in FEATURES:
     GETS.update(getattr(_m, "GET", {}))
     POSTS.update(getattr(_m, "POST", {}))
@@ -92,20 +152,20 @@ for _m in FEATURES:
 SETTINGS_PANES = [
     ("wifi", "Wi-Fi", "wifi wireless network internet hotspot vpn ethernet"), ("bluetooth", "Bluetooth", "bluetooth headphones devices pair"),
     ("printers", "Printers", "printer print scanner paper test page"), ("sound", "Sound", "sound volume speakers microphone audio output input"), ("display", "Displays", "display screen resolution scale monitor brightness night light rotate"),
-    ("look", "Appearance", "appearance dark light theme wallpaper accent text size"), ("dock", "Dock & Bar", "dock bar pinned apps autohide"),
+    ("look", "Appearance", "appearance dark light theme wallpaper accent text size"), ("slideshow", "Wallpaper Slideshow", "wallpaper slideshow change background pictures folder"), ("fonts", "Fonts", "fonts install font typeface ttf otf remove"), ("dock", "Dock & Bar", "dock bar pinned apps autohide"),
     ("notifications", "Notifications", "notifications do not disturb alerts"), ("focus", "Focus", "focus modes work gaming quiet notifications hide apps schedule"),
-    ("files", "File Search", "file search contents index meaning find documents spotlight private folders"), ("widgets", "Widgets", "widgets weather calendar notes stats clock desktop"), ("windows", "Windows & Workspaces", "window tiling snap layouts workspaces virtual desktops gap"),
-    ("appperms", "App Permissions", "app permissions camera microphone location files internet access revoke flatpak sandbox"), ("crash", "Crash Reports", "crash report problem send log bug feedback"),
+    ("files", "File Search", "file search contents index meaning find documents spotlight private folders"), ("smart", "Smart Folders", "smart folders automatic rules files collect"), ("widgets", "Widgets", "widgets weather calendar notes stats clock desktop"), ("windows", "Windows & Workspaces", "window tiling snap layouts workspaces virtual desktops gap"), ("rules", "Window Rules & Corners", "window rules open always on top workspace maximized hot corners screen corner snap assist"),
+    ("appperms", "App Permissions", "app permissions camera microphone location files internet access revoke flatpak sandbox"), ("boxes", "App Sandboxes", "sandbox running apps isolated camera microphone internet stop"), ("today", "What Apps Did", "which app used camera microphone screen internet data today privacy report activity spy"), ("netapps", "Internet per App", "firewall internet per app block offline network access"), ("crash", "Crash Reports", "crash report problem send log bug feedback"),
     ("developer", "Developer", "developer mode git python node npm sdk code programming tools compiler"),
-    ("backup", "Backup", "backup usb drive restore files versions time machine copy save"), ("sync", "Sync", "sync another computer copy clone key new computer move transfer same settings apps files"), ("account", "Doodle Account", "account sign in devices recovery password cloud reviews"),
+    ("backup", "Backup", "backup usb drive restore files versions time machine copy save"), ("nearby", "Nearby Share", "nearby share send files another computer airdrop quick share"), ("drop", "Doodle Drop", "doodle drop send receive stream file link qr wormhole airdrop transfer encrypted pass through"), ("phone", "Phone", "phone android iphone connect link qr code scan clipboard send files ring find away internet trackpad"), ("help", "Remote Help", "remote help support assist share screen code control fix"), ("sync", "Sync", "sync another computer copy clone key new computer move transfer same settings apps files"), ("account", "Doodle Account", "account sign in devices recovery password cloud reviews"),
     ("power", "Battery & Power", "battery power sleep lock energy profile low power mode health charge limit usage"),
-    ("input", "Mouse & Trackpad", "mouse trackpad touchpad scroll tap pointer speed"), ("keyboard", "Keyboard", "keyboard layout shortcuts repeat language input"),
+    ("input", "Mouse & Trackpad", "mouse trackpad touchpad scroll tap pointer speed"), ("reach", "One Mouse & Keyboard", "one mouse keyboard two computers share edge barrier synergy control another computer"), ("screen2", "Second Screen", "second screen tablet phone extra display monitor extend ipad"), ("camera", "Camera", "camera webcam blur background effects phone as webcam virtual camera"), ("keyboard", "Keyboard", "keyboard layout shortcuts repeat language input"),
     ("time", "Date & Time", "date time clock timezone 24-hour"), ("region", "Language & Region", "language region locale"),
-    ("users", "Users", "users accounts password admin login"), ("privacy", "Privacy & Security", "privacy security permissions camera microphone sandbox clipboard app check open anyway blocked"),
+    ("family", "Family", "family parental controls child kid screen time limit bedtime app approval parent"), ("users", "Users", "users accounts password admin login"), ("goback", "Go Back", "undo restore point time machine snapshot earlier hour ago system restore older versions rollback broken"), ("reset", "Reset", "reset factory reset erase wipe start over fresh clean reinstall like new sell give away"), ("bio", "Fingerprint & Face", "fingerprint face login unlock touch id face id hello sensor camera recognise biometric"), ("remotelock", "Remote Lock", "remote lock lost stolen misplaced laptop find phone message emergency lock screen security"), ("guests", "Guest & Kiosk", "guest account kiosk mode one app full screen visitor"), ("privacy", "Privacy & Security", "privacy security permissions camera microphone sandbox clipboard app check open anyway blocked"),
     ("antivirus", "Virus Protection", "antivirus virus malware quarantine scan threat clamav protection"),
-    ("ai", "AI", "ai assistant gemma model download"), ("gaming", "Gaming", "gaming games steam proton play fps overlay mangohud anti-cheat performance restart windows dual boot"), ("compat", "Windows & Mac Apps", "wine windows exe mac app darling compatibility games steam"),
-    ("defaults", "Default Apps", "default browser mail apps open with"), ("storage", "Storage", "storage disk space clean trash"),
-    ("updates", "Software Update", "update upgrade security"), ("access", "Accessibility", "accessibility contrast zoom magnifier motion screen reader text size"),
+    ("ai", "AI", "ai assistant gemma model download memory remember"), ("gaming", "Gaming", "gaming games steam proton play fps overlay mangohud anti-cheat performance restart windows dual boot"), ("compat", "Windows & Mac Apps", "wine windows exe mac app darling compatibility games steam"), ("startup", "Start-up Apps", "startup apps autostart login open by itself"), ("boot", "Start-up Systems", "dual boot windows linux start first boot order restart into"),
+    ("defaults", "Default Apps", "default browser mail apps open with"), ("storage", "Storage", "storage disk space clean trash"), ("cleaner", "Clean Up", "clean up disk space big files cache junk free space cleaner"), ("crypt", "Disk Encryption", "encryption disk password recovery key usb stick encrypt luks"),
+    ("updates", "Software Update", "update upgrade security"), ("health", "Health", "health check disk smart temperature battery problems status"), ("access", "Accessibility", "accessibility contrast zoom magnifier motion screen reader text size captions subtitles copy text picture ocr"),
     ("about", "About", "about computer name version hardware check compatibility"),
 ]
 
@@ -151,6 +211,9 @@ def search(q):
     r = route(q, [a["name"] for a in all_apps])
     if r:
         res.append({"group": "Instant answer", "title": r["text"], "sub": "No AI needed", "glyph": "bolt", "act": {"type": "instant", "q": q}})
+    go = answers.site(q)
+    if go:
+        res.append({"group": "Web", "title": f"Search {go['name']} for “{go['words']}”" if go["words"] else f"Go to {go['name']}", "sub": "Opens your browser", "glyph": "globe", "act": {"type": "web", "url": go["url"]}})
     all_apps = focus.visible(all_apps)
     words = s.split()
     def score(a):
@@ -166,6 +229,9 @@ def search(q):
              "act": {"type": "launch", "id": a["id"]}} for sc, _, a in ranked if sc < 9][:6]
     res += [{"group": "Settings", "title": t, "sub": "Settings", "glyph": "gear", "act": {"type": "settings", "pane": pid}}
             for pid, t, k in SETTINGS_PANES if s in t.lower() or any(w.startswith(s) for w in k.split())][:3]
+    if len(s) > 2:
+        res += [{"group": "Commands", "title": c["title"], "sub": c["keys"] or c["group"], "glyph": c["icon"], "act": {"type": "command", "id": c["id"]}}
+                for c in palette.commands() if not c["id"].startswith(("set.", "app.", "win.", "ws.")) and (s in c["title"].lower() or any(w.startswith(s) for w in c["words"].split()))][:3]
     hits = [p for p in _files if s in os.path.basename(p).lower()]
     hits.sort(key=lambda p: (not os.path.basename(p).lower().startswith(s), len(p)))
     for p in hits[:7]:
@@ -265,12 +331,23 @@ def open_settings(pane=""):
         return
     subprocess.Popen(["doodle-app", "settings", pane], start_new_session=True)
 
+def _has_exec_magic(p: Path) -> bool:
+    try:
+        with open(p, "rb") as f:
+            head = f.read(4)
+        return head.startswith((b"\x7fELF", b"#!", b"MZ", b"\xfe\xed\xfa", b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe", b"\xca\xfe\xba\xbe"))
+    except OSError:
+        return False
+
+BOXED = ("windows", "linux", "appimage", "unknown")       # what runs in the sandbox (rust/open)
+
 def open_path(path, allow=None):
-    """Open a file: documents with their app, programs through doodle-open (asks permission first)."""
+    """Open a file: documents with their app, programs through doodle-open. Those start with nothing extra and ask for what they
+    need when they need it (app_ask). Only what can't be boxed in (Mac apps) or gets installed is a question before it starts."""
     p = Path(path)
     if not p.exists():
         raise FileNotFoundError(path)
-    is_program = path.lower().endswith(PROGRAM_EXT) or (p.is_file() and os.access(p, os.X_OK) and not p.suffix)
+    is_program = path.lower().endswith(PROGRAM_EXT) or (p.is_file() and os.access(p, os.X_OK) and (not p.suffix or _has_exec_magic(p)))
     if not is_program:
         if not DEV:
             subprocess.Popen(["gio", "open", path], start_new_session=True)
@@ -283,16 +360,14 @@ def open_path(path, allow=None):
                 return blocked
         elif kind in av.PROGRAM_KINDS and not av.pkg.app_check_allowed("file:" + perms._key(path)):
             return {"blocked": "unverified", "name": p.name, "kind": kind}
-    if allow is None:
-        saved = perms.saved(path)
-        if not saved or store.get("compat").get("ask_every_time"):
-            return {"needs_permission": True, "kind": kind, "path": path, "name": p.name,
-                    "translator_ready": kind != "windows" or bool(shutil.which("wine"))}
-        allow = saved["allow"]
-    else:
+    again = bool(store.get("compat").get("ask_every_time"))
+    if kind not in BOXED and allow is None and (again or not perms.saved(path)):
+        return {"needs_permission": True, "kind": kind, "path": path, "name": p.name}
+    if allow:
         perms.save(path, allow, kind)
+    allow = perms.opened(path, kind, fresh=again and not allow)
     if not DEV:
-        subprocess.Popen([OPEN_BIN, "--allowed", *[f"--allow-{a}" for a in allow if a in perms.KINDS], path], start_new_session=True)
+        subprocess.Popen(apps.scoped("file:" + p.name, [OPEN_BIN, "--allowed", *[f"--allow-{a}" for a in allow if a in perms.KINDS], path]), start_new_session=True)
     return {"ok": True, "kind": kind}
 
 def open_default(kind):
@@ -309,6 +384,27 @@ _status = {"net": {}, "bt": False, "volume": 0, "muted": False, "battery": None,
 
 _status_now = threading.Event()        # something changed: don't wait for the next round
 
+def phone_ai(text, say):
+    """A question typed on the phone. No tools: the answer is only words."""
+    a, got = store.get("ai"), []
+    if not a["enabled"]:
+        raise ValueError("The AI is switched off on the computer (Settings › AI).")
+    if not a["model"] and not DEV:
+        raise ValueError("The computer has no AI model yet (Settings › AI).")
+    def send(o):
+        if o.get("t"):
+            got.append(o["t"])
+            say(o["t"])
+    if DEV:
+        for w in ("A pretend ", "answer ", "to: ", text):
+            send({"t": w})
+    else:
+        try:
+            actions.converse(RUNNER + "/v1/chat/completions", TOKEN, [{"role": "user", "content": text}], send, None)
+        except (OSError, urllib.error.HTTPError):
+            raise ValueError("The AI on the computer didn't answer.")
+    return "".join(got)
+
 def status_loop():
     global _status
     while True:
@@ -322,6 +418,11 @@ def status_loop():
         st["low_power"] = store.get("low_power")["on"]
         st["night"] = {k: v for k, v in store.get("display").items() if k.startswith("night")}
         st["recording"] = capture.state()["recording"]
+        st["phone"] = phone.brief()
+        h = help.state()
+        st["helping"] = "control" if h["control"] else "look" if h["state"] == "watching" else ""
+        if not DEV:
+            notifs.look()
         if st != _status:
             _status = st
             store.broadcast({"type": "status", "status": st})
@@ -362,6 +463,66 @@ def _ai_purpose(app):
         return ""
     found = sdk.pkg.find_app(app.split(":", 1)[1])
     return str(sdk.pkg._purpose(((found[1].get("permissions") or {}).get("ai")) if found else "") or "")[:200]
+
+_app_asks = {}
+_app_asks_lock = threading.Lock()
+_one_at_a_time = threading.Lock()
+
+def _hung_up(conn):
+    """The one that asked is gone: the program was closed while the question waited."""
+    try:
+        return bool(select.select([conn], [], [], 0)[0]) and conn.recv(1, socket.MSG_PEEK) == b""
+    except (OSError, ValueError):
+        return True
+
+def app_ask(b, conn):
+    """doodle-open, while a program waits at the thing it needs. Blocks until the person answers; no answer in two minutes, or the
+    question closed: no, but only for now, so it isn't kept."""
+    key, what, path = str(b.get("key", "")), str(b.get("perm", "")), str(b.get("path", ""))
+    if not re.fullmatch(r"[0-9a-f]{24}", key) or what not in perms.KINDS:
+        return {"allow": False}
+    if key not in perms.load():                            # started from a terminal: it has no place in Settings yet
+        try:
+            if perms._key(path) != key:
+                return {"allow": False}
+        except OSError:
+            return {"allow": False}
+        perms.opened(path, str(b.get("kind", "linux")))
+    while not _one_at_a_time.acquire(timeout=0.5):         # two questions on top of each other: nobody could tell which is which
+        if _hung_up(conn):
+            return {"allow": False}
+    try:
+        if b.get("fresh"):                                 # Ask every time: an answer from an earlier run doesn't count
+            perms.forget(key, what)
+        d = perms.decision(key, what)
+        if d is None and not _hung_up(conn):
+            ev = threading.Event()
+            with _app_asks_lock:
+                _app_asks[(key, what)] = ev
+            q = {"key": key, "perm": what, "name": perms.load()[key]["name"]}
+            store.broadcast({"type": "shell", "cmd": "app-permission", "arg": q})
+            end = time.monotonic() + 120
+            while not ev.wait(0.5):
+                if time.monotonic() > end or _hung_up(conn):
+                    store.broadcast({"type": "shell", "cmd": "app-permission-gone", "arg": q})
+                    break
+            with _app_asks_lock:
+                _app_asks.pop((key, what), None)
+            d = perms.decision(key, what)
+    finally:
+        _one_at_a_time.release()
+    return {"allow": bool(d)}
+
+def app_answer(b):
+    key, what = str(b.get("key", "")), str(b.get("perm", ""))
+    with _app_asks_lock:
+        ev = _app_asks.get((key, what))
+    if not ev:                                             # answered already, or it never asked
+        return {"ok": True}
+    if b.get("allow") in (True, False):
+        perms.decide(key, what, b["allow"])
+    ev.set()
+    return {"ok": True}
 
 def _app_name(app, fallback):
     """A person-friendly name: the app's own name from its .desktop file when there is one."""
@@ -422,7 +583,7 @@ def ai_messages(body):
             content = [{"type": "text", "text": text or "Describe what is on this screen."},
                        {"type": "image_url", "image_url": {"url": f"data:{mime};base64," + base64.b64encode(p.read_bytes()).decode()}}]
     tools = [] if task or img else actions.choose(" ".join([text] + [str(m.get("content"))[:200] for m in body.get("history", [])[-2:]]), text)
-    msgs = [{"role": "system", "content": SYSTEM_PROMPT + (actions.PROMPT if tools else NO_EYES)}]
+    msgs = [{"role": "system", "content": SYSTEM_PROMPT + (actions.PROMPT if tools else NO_EYES) + ("" if task else memory.prompt())}]
     msgs += [m for m in body.get("history", [])[-8:] if m.get("role") in ("user", "assistant")]
     msgs.append({"role": "user", "content": content})
     return msgs, tools
@@ -455,11 +616,23 @@ def privacy():
 
 def launch_doodle_app(app_id):
     if not DEV:
-        subprocess.Popen(["doodle-run", app_id], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.Popen(apps.scoped("doodle:" + app_id, ["doodle-run", app_id]), start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+def start_job(text):
+    """The AI was asked for something with many files: the plan is made in a window of its own."""
+    if jobs.busy():
+        raise ValueError("A job is running already. The Jobs window shows it.")
+    threading.Timer(1.5, lambda: jobs.post({"action": "plan", "text": text})).start()   # the model is still busy with this answer
+    if not DEV:
+        subprocess.Popen(["doodle-app", "jobs"], start_new_session=True)
+    return "The plan opens in the Jobs window. The person looks at it there and says yes or no."
 
 def open_url(url):
     if not DEV:
         subprocess.Popen(["gio", "open", url], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+FULL = (errno.ENOSPC, errno.EDQUOT)
+NO_ROOM = "The disk is full, so this wasn’t saved. Settings › Clean Up finds what takes up the space."
 
 class H(SimpleHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
@@ -470,12 +643,19 @@ class H(SimpleHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
+    def list_directory(self, _path):
+        self.send_error(404)
+        return None
+
     def end_headers(self):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         # Shell pages run only DoodleOS's own script files: no inline code, no javascript: links, nothing from the
         # internet. Pictures may come from Flathub (App Store icons and screenshots).
-        self.send_header("Content-Security-Policy", CSP)
+        # One of these objects answers everything on a connection, so what was true for a picture must not stay for the next page.
+        raw, self._raw_csp = getattr(self, "_raw_csp", False), False
+        csp = CSP_RAW if raw else CSP_MUSIC if self.path.startswith("/apps/music/") else CSP
+        self.send_header("Content-Security-Policy", csp)
         self.send_header("Referrer-Policy", "no-referrer")
         super().end_headers()
 
@@ -496,9 +676,16 @@ class H(SimpleHTTPRequestHandler):
         origin = self.headers.get("Origin")
         if origin and origin not in (f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}"):
             return False
+        sfs = self.headers.get("Sec-Fetch-Site")
+        if sfs and sfs not in ("same-origin", "none"):
+            return False
         if DEV:
             return True
-        c = SimpleCookie(self.headers.get("Cookie") or "")
+        c = SimpleCookie()
+        try:
+            c.load(self.headers.get("Cookie") or "")
+        except Exception:
+            c = SimpleCookie()
         tok = c["doodle"].value if "doodle" in c else (self.headers.get("Authorization") or "").removeprefix("Bearer ")
         return secrets.compare_digest(tok, TOKEN)
 
@@ -512,12 +699,14 @@ class H(SimpleHTTPRequestHandler):
 
     # ---- GET
     def do_GET(self):
+        if (self.headers.get("Host") or "").rsplit(":", 1)[0] not in ("127.0.0.1", "localhost"):
+            return self._json(403, {"error": "forbidden"})
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
         if u.path == "/auth":                     # the native host opens this once per page load
             if secrets.compare_digest(q.get("t", ""), TOKEN):
                 nxt = q.get("next", "/")
-                if not nxt.startswith("/") or nxt.startswith("//"):
+                if not nxt.startswith("/") or nxt.startswith("//") or "\\" in nxt or any(ord(c) < 32 for c in nxt):
                     nxt = "/"
                 self.send_response(302)
                 self.send_header("Set-Cookie", f"doodle={TOKEN}; Path=/; HttpOnly; SameSite=Strict")
@@ -552,17 +741,20 @@ class H(SimpleHTTPRequestHandler):
                 return self._json(200, _status)          # always the background copy: never wait on system tools here
             if p == "clipboard":
                 return self._json(200, clip.items())
-            if p == "dstore/icon":
-                data, mime = dstore.icon(q)
-                return self._bytes(data, mime)
-            if p == "themes/picture":
-                data, mime = themes.picture(q)
-                return self._bytes(data, mime)
+            if p in RAW:
+                data, mime, *more = RAW[p](q)
+                return self._bytes(data, mime, *more)
+            if p == "capture/video":
+                f = capture.video_path(q.get("path", ""))
+                return self._range(f, mimetypes.guess_type(f.name)[0] or "video/mp4") if f else self._json(404, {"error": "not found"})
+            if p == "phone/icon":
+                f = phone.icon_file(q)
+                return self._file(*f) if f else self._json(404, {"error": "not found"})
             if p == "clipboard/image":
                 f, mime = clip.image_file(q.get("id", ""))
                 return self._file(f, mime) if f else self._json(404, {"error": "not found"})
             if p == "settings/look":
-                return self._json(200, store.get("look"))
+                return self._json(200, effects.look())
             if p == "wallpaper":
                 w = store.get("look").get("wallpaper", "")
                 if w.startswith("/") and os.path.isfile(w) and re.search(r"\.(png|jpe?g|webp)$", w, re.I):
@@ -602,7 +794,7 @@ class H(SimpleHTTPRequestHandler):
                     if a == "app":
                         return self._json(200, appstore.app(q.get("id", "")))
                     if a == "installed":
-                        return self._json(200, appstore.installed())
+                        return self._json(200, appstore.everything())
                 except KeyError:
                     return self._json(404, {"error": "No such app."})
                 except OSError:
@@ -625,10 +817,42 @@ class H(SimpleHTTPRequestHandler):
     def _file(self, path, mime):
         return self._bytes(Path(path).read_bytes(), mime)
 
-    def _bytes(self, data, mime):
+    def _range(self, path, mime):
+        """A file in pieces, as a <video> asks for it (Range: bytes=A-B)."""
+        size = path.stat().st_size
+        m = re.fullmatch(r"bytes=(\d*)-(\d*)", (self.headers.get("Range") or "").strip())
+        a, b = (int(m[1] or 0), min(size - 1, int(m[2]) if m[2] else size - 1)) if m and (m[1] or m[2]) else (0, size - 1)
+        if m and not m[1] and m[2]:
+            a, b = max(0, size - int(m[2])), size - 1
+        if a > b or a >= size:
+            self.send_response(416)
+            self.send_header("Content-Range", f"bytes */{size}")
+            self.end_headers()
+            return
+        self.send_response(206 if m else 200)
+        self.send_header("Content-Type", mime)
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(b - a + 1))
+        if m:
+            self.send_header("Content-Range", f"bytes {a}-{b}/{size}")
+        self.end_headers()
+        with open(path, "rb") as f:
+            f.seek(a)
+            left = b - a + 1
+            while left > 0:
+                chunk = f.read(min(1 << 20, left))
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+                left -= len(chunk)
+
+    def _bytes(self, data, mime, more=None):
+        self._raw_csp = True
         self.send_response(200)
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(len(data)))
+        for k, v in (more or {}).items():
+            self.send_header(k, v)
         self.end_headers()
         self.wfile.write(data)
 
@@ -645,14 +869,14 @@ class H(SimpleHTTPRequestHandler):
         self.end_headers()
         q = store.subscribe()
         try:
-            self.wfile.write(b": hi\n\n")
+            self.wfile.write(b'data: {"type": "_hello"}\n\n')
             self.wfile.flush()
-            while True:
+            while not getattr(q, "over", False):
                 try:
                     data = q.get(timeout=20)
                     self.wfile.write(f"data: {data}\n\n".encode())
                 except Exception:
-                    self.wfile.write(b": ping\n\n")   # keeps the connection alive, notices closed clients
+                    self.wfile.write(b'data: {"type": "_ping"}\n\n')   # notices closed clients, and tells the page that all is well
                 self.wfile.flush()
         except OSError:
             pass
@@ -665,21 +889,41 @@ class H(SimpleHTTPRequestHandler):
         u = urlparse(self.path)
         if not u.path.startswith("/api/") or not self._allowed():
             return self._json(403, {"error": "forbidden"})
+        p = u.path[5:]
+        if p.startswith("upload/"):
+            return self._upload(p[7:], {k: v[0] for k, v in parse_qs(u.query).items()})
         try:
             b = self._body()
         except ValueError as e:
             return self._json(400, {"error": str(e)})
-        p = u.path[5:]
         try:
             return self._post(p, b)
         except (system.Fail, RuntimeError, subprocess.SubprocessError) as e:
             return self._json(500, {"error": str(e)})
         except ValueError as e:
             return self._json(400, {"error": str(e)})
-        except KeyError as e:
-            return self._json(404, {"error": f"not found: {e}"})
+        except KeyError:
+            return self._json(400, {"error": "Something needed for that request was missing."})
         except FileNotFoundError:
             return self._json(404, {"error": "That file no longer exists."})
+        except ConnectionError:                             # the page went away
+            raise
+        except OSError as e:
+            print(f"{p}: {e}", flush=True)
+            return self._json(507 if e.errno in FULL else 500, {"error": NO_ROOM if e.errno in FULL else e.strerror or str(e)})
+
+    def _upload(self, kind, q):
+        n = int(self.headers.get("Content-Length") or 0)
+        if kind not in UPLOADS or n > MOST_UPLOAD or (self.headers.get("Content-Type") or "") != "application/octet-stream":
+            self.close_connection = True                     # the body isn't read: the connection can't be used any more
+            return self._json(413 if n > MOST_UPLOAD else 400, {"error": "That file is too big." if n > MOST_UPLOAD else "unknown upload"})
+        data = self.rfile.read(n)
+        try:
+            return self._json(200, UPLOADS[kind](os.path.basename(q.get("name", "file"))[:200], data, q) or {"ok": True})
+        except (ValueError, KeyError) as e:
+            return self._json(400, {"error": str(e)})
+        except (OSError, subprocess.SubprocessError) as e:
+            return self._json(500, {"error": NO_ROOM if getattr(e, "errno", None) in FULL else str(e)})
 
     def _post(self, p, b):
         if p in POSTS:
@@ -691,6 +935,13 @@ class H(SimpleHTTPRequestHandler):
                 apps.launch(a["id"])
             elif t == "settings":
                 open_settings(a.get("pane", ""))
+            elif t == "app":                           # one of our own windows, on a page of it
+                if a.get("name") not in ("calendar", "pad", "passwords", "maps", "scanner", "whatsnew", "store", "phone", "mover", "versions", "jobs", "photos", "pdf", "notes", "clock", "weather", "music", "archive") or not re.fullmatch(r"[\w-]{0,40}", str(a.get("page", ""))):
+                    raise ValueError("unknown app")
+                if not DEV:
+                    subprocess.Popen(["doodle-app", a["name"], str(a.get("page", ""))], start_new_session=True)
+                else:
+                    store.broadcast({"type": "toast", "text": f"Opening {a['name']} {a.get('page', '')}"})
             elif t == "open":
                 return self._json(200, open_path(a["path"], b.get("allow")))
             elif t == "instant":
@@ -699,8 +950,10 @@ class H(SimpleHTTPRequestHandler):
                 if not DEV:
                     subprocess.Popen(["doodle-app", "store", str(a.get("id", ""))], start_new_session=True)
             elif t == "web":
+                import cloud
                 url = a.get("url", "")
-                if not url.startswith("https://"):
+                srv = cloud.server() or ""
+                if not (url.startswith("https://") or (srv and url.startswith(srv + "/"))):
                     return self._json(400, {"error": "bad url"})
                 if not DEV:
                     subprocess.Popen(["xdg-open", url], start_new_session=True)
@@ -710,6 +963,10 @@ class H(SimpleHTTPRequestHandler):
             return self._json(200, {"ok": True})
         if p == "open":
             return self._json(200, open_path(b["path"], b.get("allow")))
+        if p == "open/app-ask":                        # from doodle-open: a program needs something it doesn't have yet
+            return self._json(200, app_ask(b, self.connection))
+        if p == "open/app-answer":                     # from the shell's question
+            return self._json(200, app_answer(b))
         if p == "open-default":
             open_default(b.get("kind"))
             return self._json(200, {"ok": True})
@@ -757,6 +1014,9 @@ class H(SimpleHTTPRequestHandler):
                     apps.window_cmd("activate", int(b["id"]))
                     time.sleep(0.15)
                 apps.hidden(f"send:{int(b['workspace'])}" if b.get("workspace") else f"snap:{b.get('region')}")
+                if b.get("region") and b.get("id"):        # offer the other windows for the rest of the screen
+                    time.sleep(0.15)
+                    desk.assist({"region": b["region"], "rest": b.get("rest"), "used": [*(b.get("used") or []), int(b["id"])]})
             if not b.get("workspace") and b.get("region") not in session.REGIONS:
                 raise ValueError("unknown place")
             threading.Thread(target=later, daemon=True).start()
@@ -788,7 +1048,7 @@ class H(SimpleHTTPRequestHandler):
                 store.update("theme", {"current": None})
             v = store.update("look", {k: b[k] for k in store.DEFAULTS["look"] if k in b})
             session.look()
-            return self._json(200, v)
+            return self._json(200, effects.look(v))
         if p == "settings/ai":
             v = store.update("ai", {k: b[k] for k in ("enabled", "vision", "idle_unload", "history", "apps_may_use_ai") if k in b})
             return self._json(200, v)
@@ -834,7 +1094,7 @@ class H(SimpleHTTPRequestHandler):
                 return self._json(200, res)
             if sec not in system.SECTIONS:
                 return self._json(404, {"error": "unknown section"})
-            if sec == "power" and b.get("action") in ("low_power", "low_power_auto", "charge_limit"):
+            if sec == "power" and b.get("action") in ("low_power", "low_power_auto", "charge_limit", "power_tune"):
                 energy.act(b["action"], b)
                 return self._json(200, {**(sysmod.get("power") if DEV else system.power_get()), **energy.extra()})
             res = sysmod.act(sec, b.get("action", ""), b) if DEV else system.SECTIONS[sec][1](b.get("action", ""), b)
@@ -853,7 +1113,7 @@ class H(SimpleHTTPRequestHandler):
         if p.startswith("clipboard/"):
             a = p[10:]
             if a == "changed":
-                clip.changed()
+                phone.copied(clip.changed())
             elif a == "use":
                 clip.use(b["id"])
                 if b.get("paste") and not DEV:
@@ -885,12 +1145,21 @@ class H(SimpleHTTPRequestHandler):
                 return self._json(200, {"ok": True})
         if p == "install/start":
             return self._json(200, install.start(b))
+        if p == "install/unlock":        # restart into memory mode so the internal disk it started from is free
+            return self._json(200, install.unlock())
         if p == "install/restart":
             if not DEV:
                 subprocess.Popen(["systemctl", "reboot"])
             return self._json(200, {"ok": True})
         if p == "setup/done":
             store.update("setup_done", True)
+            whatsnew.seen()                                   # everything is new on a new computer: the tour shows it
+            def after(tour=bool(b.get("tour")), pane=b.get("pane")):
+                if pane in {i for i, *_ in SETTINGS_PANES}:
+                    open_settings(pane)
+                elif tour:
+                    store.broadcast({"type": "shell", "cmd": "tour", "arg": None})
+            threading.Timer(1.2, after).start()               # the welcome window closes first
             return self._json(200, {"ok": True})
         if p == "ai":
             return self._ai(b)
@@ -924,9 +1193,9 @@ class H(SimpleHTTPRequestHandler):
                 send({"error": msg or f"The AI couldn't answer ({e.code})."})
             except OSError:
                 pass
-        except OSError as e:
+        except OSError:
             try:
-                send({"error": f"The AI couldn't answer: {e}"})
+                send({"error": "The AI isn’t ready right now. Wait a moment and try again."})
             except OSError:
                 pass
 
@@ -956,15 +1225,42 @@ actions.hooks.update(notify=notify, open_url=open_url, open_path=open_path, open
                      open_app=lambda a: apps.launch(a["id"]), status=lambda: _status)
 models.on_ready.append(lambda mid: filesearch._wake.set() if mid == "search" else None)
 
+def calendar_notice(title, body, day):
+    """A reminder. A click opens that day."""
+    if DEV:
+        return notify(title, body)
+    def go():
+        r = subprocess.run(["notify-send", "-a", "Calendar", "-i", "doodle-calendar", "-u", "critical", "-A", "default=Open", title, body], capture_output=True, text=True, timeout=86400, check=False)
+        if r.stdout.strip() == "default":
+            subprocess.Popen(["doodle-app", "calendar", day], start_new_session=True)
+    threading.Thread(target=go, daemon=True).start()
+
+def children():
+    """How many children Family looks after (a guest account would be a way around it)."""
+    try:
+        return len(family.talk({"do": "children"}, 5)["children"])
+    except (ValueError, KeyError, OSError):
+        return 0
+
+def login_once():
+    """Little jobs at login, after the desktop is there."""
+    for fn in (netapps.refresh, startup.start, nearby.start, versions.start, jobs.files_menu, pdfedit.files_menu, archive.files_menu, drop.files_menu, moverplus.at_login, whatsnew.at_login, reset.at_login):
+        try:
+            fn()
+        except Exception as e:
+            print(f"{fn.__module__}: {type(e).__name__}: {e}", flush=True)
+
 def first_run():
     """Running from the USB stick: offer to install.  A new account: run setup until it's finished."""
-    time.sleep(2.5)                                     # let the bar and dock appear first
-    try:
-        live = "boot=live" in Path("/proc/cmdline").read_text().split() or os.path.isdir("/run/live/medium")
-    except OSError:
-        live = os.path.isdir("/run/live/medium")
+    for _ in range(90):                                 # the bar and dock first, or the window opens partly under the bar
+        if store._subs:
+            break
+        time.sleep(.5)
+    time.sleep(2.5)
+    live = store.is_live()
     if live and not (RUNTIME / "installer-shown").exists():
         (RUNTIME / "installer-shown").touch()
+        threading.Thread(target=install.set_clock_from_place, daemon=True).start()
         subprocess.Popen(["doodle-app", "installer"], start_new_session=True)
     elif not live and not store.get("setup_done"):
         subprocess.Popen(["doodle-app", "setup"], start_new_session=True)
@@ -979,27 +1275,49 @@ def main():
         tmp.write_text(val)
         os.chmod(tmp, 0o600)
         os.replace(tmp, f)                                   # never half-written
+    if not DEV:                                              # after a crash: DoodleRunner still knows the old token
+        subprocess.run(["systemctl", "--user", "--no-block", "try-restart", "doodlerunner.service"], check=False)
     def gone(*_):
         for name in ("token", "port"):                       # so nothing picks up a dead session's token
             try:
                 (RUNTIME / name).unlink()
             except OSError:
                 pass
+        phoneplus.phoneweb.bye()
         os._exit(0)
     signal.signal(signal.SIGTERM, gone)
     signal.signal(signal.SIGINT, gone)
     apps.scan()
     capture.notify = access.hooks["notify"] = notify
-    terminal.hooks["model"] = lambda: (RUNNER + "/v1/chat/completions", TOKEN)
+    actions.hooks["job"] = start_job
+    jobs.hooks["model"] = terminal.hooks["model"] = lambda: (RUNNER + "/v1/chat/completions", TOKEN)
     crash.hooks["notify"] = crash_notice
     crash.hooks["send"] = lambda d: bool(cloud.server()) if d is None else cloud.call("POST", "/crash", d, sign=False)
     backup.hooks.update(notify=notify, busy=lambda: store.get("low_power")["on"] or gaming.busy(), apply=lambda: (session.apply_all(), access.apply()), apps=lambda: [{"id": a["id"], "name": a["name"]} for a in appstore.installed()])
+    family.hooks.update(open=open_settings)
+    phoneplus.hooks.update(status=lambda: {**_status, **system.status()}, power=system.power_action, volume=actions.set_volume, brightness=actions.set_brightness, shot=lambda: capture.screenshot({"mode": "screen"}), ai=phone_ai)
+    phone.hooks.update(open=open_settings, status=_status_now.set, copied_at=lambda: next((i.get("at", 0) for i in clip.items()), 0), clip=lambda: next((i["text"] for i in clip.items()[:1] if i["kind"] == "text"), ""))
+    drop.hooks.update(open=open_settings, notify=notify)
+    remotelock.hooks.update(lock_screen=lambda: (bio.pause_lock(), system.power_action("lock")), notify=notify)
+    bio.hooks.update(remote_banner=remotelock.banner_text, remote_unlocked=remotelock.clear_active)
+    help.hooks.update(open=open_settings, status=_status_now.set)
     themes.hooks.update(apply=lambda: (apps.forget_icons(), session.look(), store.broadcast({"type": "apps"}), store.broadcast({"type": "dock"})))
     builds.hooks.update(apply=lambda: (session.apply_all(), access.apply()), apps=lambda: [{"id": a["id"], "name": a["name"]} for a in appstore.installed()], made=lambda: [{"id": a["id"], "name": a["name"]} for a in dstore.here()["apps"]])
+    palette.hooks["panes"] = lambda: SETTINGS_PANES
+    smart.hooks.update(find=filesearch.find, index=filesearch._wake.set)
+    filesearch.done.append(smart._wake.set)
+    photos.hooks["wallpaper"] = lambda p: (store.update("theme", {"current": None}), store.update("look", {"wallpaper": p}), session.look())
+    traces.hooks["recording"] = lambda: (capture.state()["sound"] or "") if capture.state()["recording"] else None
+    notifs.hooks["sharing"] = lambda: help.state()["state"] == "watching" or bool(capture.state()["recording"])
+    calendar_.hooks["notify"] = calendar_notice
+    health.hooks.update(av=lambda: len(av.status()["quarantine"]), security=lambda: av.security(), backup=lambda: store.get("backup")["last"] or None if store.get("backup")["drive"] else None,
+                        crashes=lambda: sum(1 for c in crash.state()["crashes"] if time.time() - c["at"] < 7 * 86400))
+    guests.hooks["children"] = children
+    nearby.hooks["notify"] = mover.hooks["notify"] = versions.hooks["notify"] = reset.hooks["notify"] = notify
     store.status_soon = _status_now.set
     sdk.AI_ASK, sdk.OPEN_URL = ai_app_ask, open_url
-    for fn in (apps.watcher, apps.window_watcher, file_indexer, status_loop, session.theme_clock, sdk.serve, shortcuts.watcher,
-               focus.watcher, energy.watcher, crash.watcher, backup.watcher, builds.watcher, gaming.watcher):
+    for fn in (appstore.prefetch, smallapps.watcher, smallapps.downloads_watcher, apps.watcher, apps.window_watcher, file_indexer, status_loop, session.theme_clock, sdk.serve, shortcuts.watcher,
+               focus.watcher, calendar_.watcher, daylight.watcher, passwords.watcher, energy.watcher, crash.watcher, backup.watcher, builds.watcher, gaming.watcher, phone.watcher, phonerelay.watcher, remotelock.watcher, family.watcher, family.child_watcher, traces.watcher, photos.watcher, pickup.watcher):
         threading.Thread(target=fn, daemon=True).start()
     models.resume_unfinished()
     if not DEV:
@@ -1007,6 +1325,10 @@ def main():
         threading.Thread(target=first_run, daemon=True).start()
         threading.Thread(target=printer_watcher, daemon=True).start()
         threading.Thread(target=filesearch.watcher, daemon=True).start()
+        threading.Thread(target=notifs.watcher, daemon=True).start()
+        threading.Thread(target=smart.watcher, daemon=True).start()
+        threading.Thread(target=reach.watcher, daemon=True).start()
+        threading.Thread(target=login_once, daemon=True).start()
     ThreadingHTTPServer.daemon_threads = True
     srv = Server(("127.0.0.1", PORT), H)
     print(f"doodled on http://127.0.0.1:{PORT}" + ("/dev.html  (a preview with a pretend computer; Ctrl+C stops it)" if DEV else ""), flush=True)

@@ -18,7 +18,7 @@ import apps
 import store
 
 FILE = store.DATA / "crashes.json"
-ISSUES = "https://github.com/Kvc899/DoodleOS/issues/new"
+ISSUES = "https://github.com/KvcHub/DoodleOS/issues/new"
 MESSAGE = "fc2e22bc6ee647b6b90729ab34a250b1"         # systemd-coredump's "a program crashed"
 _lock = threading.Lock()
 hooks = {"notify": None, "send": None, "show": None}
